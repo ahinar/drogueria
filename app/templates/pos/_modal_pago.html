@@ -61,14 +61,20 @@
         <label>Efectivo recibido
           <input type="number" id="pago-recibido" min="0" step="1" inputmode="numeric" autocomplete="off">
         </label>
+        {# 1.1.21 (pedido de Fernando): los billetes SE SUMAN. Si le pasan dos de $20.000,
+           se toca dos veces «+$20.000» y queda $40.000. «Borrar» empieza de nuevo.
+           Debajo se ve la cuenta («20.000 + 20.000»). Ver pos_carrito.js, «billetes». #}
         <div class="pos-pago-rapidos" id="pago-rapidos">
           <button type="button" data-monto="exacto">Exacto</button>
-          <button type="button" data-monto="5000">$5.000</button>
-          <button type="button" data-monto="10000">$10.000</button>
-          <button type="button" data-monto="20000">$20.000</button>
-          <button type="button" data-monto="50000">$50.000</button>
-          <button type="button" data-monto="100000">$100.000</button>
+          <button type="button" data-monto="2000">+$2.000</button>
+          <button type="button" data-monto="5000">+$5.000</button>
+          <button type="button" data-monto="10000">+$10.000</button>
+          <button type="button" data-monto="20000">+$20.000</button>
+          <button type="button" data-monto="50000">+$50.000</button>
+          <button type="button" data-monto="100000">+$100.000</button>
+          <button type="button" data-monto="borrar" class="pago-borrar" title="Empezar de nuevo">✕ Borrar</button>
         </div>
+        <div class="pago-billetes suave" id="pago-billetes" hidden></div>
         <div class="pos-pago-cambio">Cambio: <strong id="pago-cambio">$0</strong></div>
       </div>
 

@@ -31,6 +31,13 @@
   {% endif %}
 </form>
 
+{# 1.1.21: lo buscado también está en productos DESACTIVADOS (no salen con «Solo activos») #}
+{% if desactivados %}
+<p class="aviso">🔕 Hay {{ desactivados }} producto{{ 's' if desactivados != 1 }} <strong>desactivado{{ 's' if desactivados != 1 }}</strong>
+  que coincide{{ 'n' if desactivados != 1 }} con «{{ q }}».
+  <a href="{{ url_for('productos.lista', q=q, filtro='inactivos', vista=vista) }}">Verlo{{ 's' if desactivados != 1 }} →</a></p>
+{% endif %}
+
 {% if vista == 'grid' %}
   <!-- ===== VISTA MOSAICO ===== -->
   <div class="productos-grid">

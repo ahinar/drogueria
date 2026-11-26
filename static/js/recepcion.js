@@ -248,6 +248,9 @@
     hidden.dataset.control = p.control_especial ? '1' : '0';
     // Versión 1.1.17: costo por unidad de la última compra (para «▲ subió 23 %»)
     hidden.dataset.ultimoCosto = p.ultimo_costo || '';
+    // Versión 1.1.21: precio de venta de UNA unidad y su nombre (para «¿Llegó en caja?»)
+    hidden.dataset.precio = p.precio || '';
+    hidden.dataset.unidad = p.unidad || '';
     actualizarHint(wrap);
     ocultarPanel();
     const tr = wrap.closest('tr');
@@ -346,6 +349,10 @@
         seleccionarProducto(wrap, json.producto, json.presentacion_id);
         const tr = wrap.closest('tr');
         tr.querySelector('input[name="linea_cantidad_recibida"]').focus();
+      } else if (json.desactivado && window.avisar) {
+        // 1.1.21: el código es de un producto DESACTIVADO: se avisa (si no, parecería que no existe)
+        window.avisar(json.error, 'error');
+        buscarProductos(input, codigo);
       } else {
         buscarProductos(input, codigo);
       }
@@ -438,6 +445,8 @@
         i.dataset.frio = '';
         i.dataset.control = '';
         i.dataset.ultimoCosto = '';
+        i.dataset.precio = '';
+        i.dataset.unidad = '';
       }
       i.required = false;          // se vuelven obligatorios al escoger el producto (ajustarRequeridos)
     });
@@ -942,6 +951,22 @@
     if (!tag || !hidden) return;
     const anterior = parseFloat(hidden.dataset.ultimoCosto) || 0;
     const ahora = costoPorUnidad(tr);
+    // Versión 1.1.21 (caso del bisoprolol): ¿el costo parece el de una CAJA entera?
+    // Llegaron 2 cajas x 30 pero «Viene en» quedó en Tableta: cada tableta «costaría» lo
+    // de una caja. Se nota porque saldría MÁS CARA que su precio de venta, o 5 veces más
+    // cara que la compra anterior. Entonces se avisa en rojo, antes de guardar.
+    const precio = parseFloat(hidden.dataset.precio) || 0;
+    const unidad = (hidden.dataset.unidad || 'unidad').toLowerCase();
+    if (hidden.value && ahora > 0 && ((precio > 0 && ahora > precio) || (anterior > 0 && ahora > anterior * 5))) {
+      tag.hidden = false;
+      tag.className = 'linea-costo-cambio alerta';
+      tag.textContent = '⚠️ ¿Llegó en caja? Revise «Viene en»';
+      tag.title = 'Así, cada ' + unidad + ' costaría $' + Math.round(ahora).toLocaleString('es-CO') +
+        (precio > 0 ? ' y se vende a $' + Math.round(precio).toLocaleString('es-CO') : '') +
+        (anterior > 0 ? ' (la compra anterior fue a $' + Math.round(anterior).toLocaleString('es-CO') + ')' : '') +
+        '. Si llegó en caja o sobre, escoja esa presentación en «Viene en».';
+      return;
+    }
     const cambio = anterior > 0 && ahora > 0 ? (ahora - anterior) / anterior * 100 : 0;
     if (!hidden.value || Math.abs(cambio) < 1) { tag.hidden = true; tag.textContent = ''; return; }
     tag.hidden = false;

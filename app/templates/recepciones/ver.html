@@ -79,6 +79,9 @@
       <th>Empaque</th>
       <th>Resultado</th>
       <th>Motivo</th>
+      {# 1.1.21: corregir una línea mal registrada (ej. «Viene en» Tableta cuando eran cajas) #}
+      {% set puede_corregir = g.user['rol'] in ('administrador', 'director_tecnico') and rec['estado'] in ('borrador', 'cuarentena', 'aprobada') %}
+      {% if puede_corregir %}<th></th>{% endif %}
     </tr>
   </thead>
   <tbody>
@@ -90,6 +93,8 @@
         {% if l['concentracion'] %} · {{ l['concentracion'] }}{% endif %}
         {% if l['lab_nombre'] %} · {{ l['lab_nombre'] }}{% endif %}
         </small>
+        {# Las correcciones quedan escritas aquí: «[Corregida ...: antes → después. Motivo: ...]» #}
+        {% if l['observaciones'] and '[Corregida' in l['observaciones'] %}<br><small class="linea-corregida">{{ l['observaciones'] }}</small>{% endif %}
       </td>
       <td>{{ l['lote'] or '—' }}</td>
       <td>{{ l['vencimiento'] or '—' }}</td>
@@ -116,6 +121,9 @@
         </span>
       </td>
       <td>{{ l['motivo_rechazo'] or '—' }}</td>
+      {% if puede_corregir %}<td>{% if l['resultado'] != 'rechazado' %}<a class="enlace-boton"
+          href="{{ url_for('recepciones.corregir_linea', rec_id=rec['id'], linea_id=l['id']) }}"
+          title="Corregir cantidad, en qué llegó o el valor de esta línea">✎ Corregir</a>{% endif %}</td>{% endif %}
     </tr>
     {% endfor %}
   </tbody>
@@ -123,7 +131,7 @@
     <tr class="fila-suma">
       <td colspan="5" class="num">Suma de las líneas (sin IVA):</td>
       <td class="num"><strong>{{ ns.sub|pesos }}</strong></td>
-      <td colspan="4"></td>
+      <td colspan="{{ 5 if puede_corregir else 4 }}"></td>
     </tr>
   </tfoot>
 </table>

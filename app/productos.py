@@ -191,8 +191,12 @@ def lista():
         # Palabra por palabra: nombre, concentración, LABORATORIO... (ver app/busqueda.py)
         from .busqueda import condicion_palabras
         extra_sql, extra_params = condicion_palabras(q, extra=("p.descripcion", "p.grupo"))
-        cond.append("1 = 1" + extra_sql)        # "1 = 1" no filtra nada: solo para poder pegar los AND
-        params += extra_params
+        # "1 = 1" no filtra nada: solo para poder pegar los AND.
+        # 1.1.21: también sale si lo escrito es el código de barras de su CAJA o SOBRE.
+        busqueda_sql = ("((1 = 1" + extra_sql + ") OR p.id IN "
+                        "(SELECT producto_id FROM producto_presentaciones WHERE codigo_barras = ?))")
+        cond.append(busqueda_sql)
+        params += extra_params + [q]
 
     if cond:
         sql += " WHERE " + " AND ".join(cond)
@@ -204,7 +208,16 @@ def lista():
     params += orden_params
     filas = get_db().execute(sql, params).fetchall()
 
+    # 1.1.21: ¿hay productos DESACTIVADOS que coinciden con lo buscado? (no salen con
+    # «Solo activos»). Se avisa arriba, con un enlace para verlos.
+    desactivados = 0
+    if q and filtro not in ("inactivos", "todos"):
+        desactivados = get_db().execute(
+            "SELECT COUNT(*) FROM productos p WHERE p.activo = 0 AND " + busqueda_sql,
+            extra_params + [q]).fetchone()[0]
+
     respuesta = render_template("productos/lista.html", productos=filas, q=q, filtro=filtro,
+                                desactivados=desactivados,
                                 vista=vista, venta=_como_se_vende([f["id"] for f in filas]),
                                 # Para la barra de acciones sobre varios productos
                                 acciones=ACCIONES_MASIVAS, categorias=cat_opciones("categoria"),

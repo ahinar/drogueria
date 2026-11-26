@@ -49,6 +49,7 @@
   const URL_INFO = modal.dataset.urlInfo;              // /pos/api/producto/0
   const URL_EDITAR = modal.dataset.urlEditar;          // /pos/api/producto/0/editar
   const URL_TECNICOS = modal.dataset.urlTecnicos;      // /recepciones/api/producto/0/tecnicos
+  const URL_QUITAR_CODIGO = modal.dataset.urlQuitarCodigo;   // /pos/api/producto/0/quitar-codigo-barras (1.1.21)
   const PUEDE_VENTA = modal.dataset.puedeVenta === '1';
   const MARGEN = parseFloat(modal.dataset.margen) || 30;   // % de Configuración
   const ESTATICOS = modal.dataset.estaticos || '/static/';
@@ -361,6 +362,28 @@
     caja.hidden = false;
     if (pestana) verPestana(pestana);
   }
+  // Versión 1.1.21: el código de barras lo tiene OTRO producto (casi siempre uno DESACTIVADO,
+  // que por eso no salía al buscarlo). Debajo del error sale un botón para quitárselo a ese
+  // producto y volver a Guardar este. info = {codigo, nombre, activo, presentacion} (del servidor).
+  function ofrecerQuitarCodigo(info, id) {
+    const caja = $('editar-error');
+    const boton = document.createElement('button');
+    boton.type = 'button';
+    boton.className = 'boton secundario editar-quitar-codigo';
+    boton.textContent = '🔁 Quitárselo a «' + info.nombre + '» y ponérselo a este';
+    boton.addEventListener('click', async () => {
+      boton.disabled = true;
+      const datos = new FormData();
+      datos.append('_csrf', csrf());
+      datos.append('codigo', info.codigo);
+      const j = await enviar(URL_QUITAR_CODIGO.replace('/0/', '/' + id + '/'), datos);
+      if (!j.ok) { mostrarError(j.error || 'No se pudo quitar el código.', 'venta'); return; }
+      avisar('Se le quitó el código a ' + j.quitado_a.join(', ') + '. Guardando…');
+      guardar();                       // vuelve a revisar y guardar todo, ya sin el choque
+    });
+    caja.appendChild(document.createElement('br'));
+    caja.appendChild(boton);
+  }
   async function enviar(url, datos) {
     const r = await fetch(url, { method: 'POST', body: datos, credentials: 'same-origin' });
     return r.json().catch(() => ({ ok: false, error: 'No tienes permiso para guardar esto.' }));
@@ -393,7 +416,8 @@
         const j0 = await enviar(URL_EDITAR.replace('/0/', '/' + id + '/'), revisar);
         if (!j0.ok) {
           mostrarError((j0.error || 'Revisa los datos.') + ' No se guardó nada todavía.', 'venta');
-          marcarFilasSinPrecio();
+          if (j0.codigo_ocupado) ofrecerQuitarCodigo(j0.codigo_ocupado, id);   // 1.1.21
+          else marcarFilasSinPrecio();
           return;
         }
       }

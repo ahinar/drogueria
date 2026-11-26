@@ -41,6 +41,7 @@
   let productosMostrados = [];
   let numeroBusqueda = 0;
   let formaPago = 'efectivo';
+  let billetes = [];             // 1.1.21: billetes tocados al cobrar en efectivo (ver «BILLETES QUE SE SUMAN»)
   let cliente = { nombre: '', documento: '' };
   let nota = '';
   let cobrando = false;
@@ -64,7 +65,8 @@
     div.className = 'pos-toast';
     div.textContent = texto;
     document.body.appendChild(div);
-    setTimeout(() => div.remove(), 3000);
+    // Los avisos largos duran más en pantalla (1.1.21), para alcanzar a leerlos (máx. 8 s)
+    setTimeout(() => div.remove(), Math.min(8000, 3000 + texto.length * 30));
   }
 
   const URL = {
@@ -301,7 +303,8 @@
           // Versión 1.1.5: la búsqueda se queda escrita (se borra con la X).
           agregar(json.productos[0], json.presentacion_id);
         } else if (json.productos.length === 0 && !rapidas.length) {
-          aviso('No se encontró ningún producto.');
+          // 1.1.21: si el código es de un producto DESACTIVADO, el servidor lo dice
+          aviso(json.desactivado || 'No se encontró ningún producto.');
         }
       }
     } catch (e) {
@@ -346,7 +349,7 @@
       const json = await resp.json();
       if (!json.ok) return;
       if (json.productos.length === 1) agregar(json.productos[0], json.presentacion_id);
-      else aviso('No se encontró ningún producto con el código ' + codigo + '.');
+      else aviso(json.desactivado || ('No se encontró ningún producto con el código ' + codigo + '.'));
     } catch (e) {
       aviso('No se pudo buscar el código: ' + e.message);
     }
@@ -904,6 +907,8 @@
     $('pago-exito').style.display = 'none';
     $('pago-error').style.display = 'none';
     $('pago-recibido').value = '';
+    billetes = [];                       // 1.1.21: la cuenta de billetes empieza vacía
+    pintarBilletes();
     // El pago mixto empieza en blanco en cada cobro
     document.querySelectorAll('.mixto-monto').forEach((i) => { i.value = ''; });
     $('mixto-recibido').value = '';
@@ -1188,15 +1193,47 @@
   $('pago-cancelar').addEventListener('click', cerrarPago);
   $('pago-confirmar').addEventListener('click', confirmarVenta);
   $('exito-nueva').addEventListener('click', cerrarPago);
-  $('pago-recibido').addEventListener('input', actualizarCambio);
+  $('pago-recibido').addEventListener('input', () => {
+    // Si escriben el valor a mano, la cuenta de billetes ya no aplica
+    billetes = [];
+    pintarBilletes();
+    actualizarCambio();
+  });
   document.querySelectorAll('.pos-pago-metodo').forEach((b) => {
     b.addEventListener('click', () => elegirForma(b.dataset.forma));
   });
+  // BILLETES QUE SE SUMAN (versión 1.1.21, pedido de Fernando)
+  // Antes cada botón REEMPLAZABA lo escrito; ahora SUMA: dos toques a «+$20.000» = $40.000.
+  // "billetes" guarda cada billete tocado, para mostrar la cuenta: «20.000 + 20.000 = 40.000».
+  //   Exacto → el total de la venta (y borra la cuenta)
+  //   Borrar → vacío otra vez (vacío + Enter sigue siendo «pago exacto»)
+  function pintarBilletes() {
+    const caja = $('pago-billetes');
+    if (!caja) return;
+    caja.hidden = billetes.length < 2;            // con un solo billete no hace falta la cuenta
+    caja.textContent = billetes.map((b) => peso(b)).join(' + ') + ' = ' +
+      peso(billetes.reduce((suma, b) => suma + b, 0));
+  }
   $('pago-rapidos').addEventListener('click', (e) => {
     const monto = e.target.dataset.monto;
     if (!monto) return;
-    $('pago-recibido').value = monto === 'exacto' ? totalVenta() : monto;
+    const input = $('pago-recibido');
+    if (monto === 'exacto') {
+      input.value = totalVenta();
+      billetes = [];
+    } else if (monto === 'borrar') {
+      input.value = '';
+      billetes = [];
+    } else {
+      // Si había algo escrito a mano (o «Exacto»), se suma encima de eso
+      const actual = parseFloat(input.value) || 0;
+      if (!billetes.length && actual) billetes.push(actual);
+      billetes.push(+monto);
+      input.value = actual + (+monto);
+    }
+    pintarBilletes();
     actualizarCambio();
+    input.focus();                       // para seguir con Enter (cobrar con el teclado)
   });
 
   // ---------------------------------------------------------------

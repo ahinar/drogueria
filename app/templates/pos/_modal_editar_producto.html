@@ -24,6 +24,7 @@
      data-url-info="{{ url_for('pos.api_producto_info', producto_id=0) }}"
      data-url-editar="{{ url_for('pos.api_producto_editar', producto_id=0) }}"
      data-url-tecnicos="{{ url_for('recepciones.api_datos_tecnicos', producto_id=0) }}"
+     data-url-quitar-codigo="{{ url_for('pos.api_quitar_codigo_barras', producto_id=0) }}"
      data-puede-venta="{{ '1' if puede_venta else '0' }}"
      data-margen="{{ lvp.margen }}"
      data-estaticos="{{ url_for('static', filename='') }}">

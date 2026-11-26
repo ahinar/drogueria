@@ -513,6 +513,26 @@ Notas:
 | 1.1.18 | 2026-11-12 | CORRECCIÓN (lo encontró Fernando con POND REJUVENESS): la ventana «Editar producto» revisa todo ANTES de guardar; si una presentación tiene precio $0 no guarda ninguna parte, dice cuál es («SELLO X 10» no tiene precio) y marca la fila en rojo. La línea de la Recepción se actualiza aunque falle la parte de precios. Aviso en Inicio «Presentaciones sin precio» |
 | 1.1.19 | 2026-11-13 | TABLAS COMPACTAS en todo el programa (un renglón, letra 12, celda 15, filas de dos colores, columnas al tamaño de su contenido y ancho ajustable arrastrando el borde del título, recordado en cada computador), menos la recepción en curso. LISTA DE PRODUCTOS sin botones por fila: el nombre abre la ficha (y doble clic en la fila) y botón «Acciones (N) ▾» arriba («Editar» solo con uno marcado). SUBTOTAL por línea al ver una recepción, con la suma al pie. LIMPIEZA EN EL INICIO desde que se abre el local, con «✓ Hecho» y colores (gris, amarillo, verde, rojo si el período pasado quedó sin marcar) |
 | 1.1.20 | 2026-11-14 | ALERTAS POR WHATSAPP (CallMeBot, gratis, al propio celular): en Configuración → Alertas al celular se escoge «¿Por dónde avisar?» Telegram, WhatsApp o los dos; número + clave (apikey) de CallMeBot y botón «Mandar prueba por WhatsApp». Cada canal va por aparte: si uno falla, el otro llega. Trae también todo lo de la 1.1.18 y la 1.1.19 |
+| 1.1.21 | 2026-11-26 | CÓDIGO DE BARRAS «FANTASMA»: el aviso dice qué producto lo tiene (y si está desactivado) con botón «Quitárselo y ponérselo a este»; POS, Recepción y Productos avisan si el código es de un desactivado; la lista busca también códigos de cajas/sobres. BILLETES QUE SE SUMAN al cobrar (+$2.000 … +$100.000, Borrar). «✎ CORREGIR» UNA LÍNEA DE RECEPCIÓN ya guardada (en qué llegó, cantidad, valor): arregla lote, costo, kardex y cuentas por pagar. Aviso «⚠️ ¿Llegó en caja?» al recibir |
+
+### Versión 1.1.21 — código de barras, billetes y corregir recepción (2026-11-26)
+- **`app/codigos_barras.py`** (nuevo): `dueno(db, codigo, producto_id)` mira productos Y presentaciones, activos o no;
+  `texto()`, `desactivado()`, `quitar()`. Lo usan `pos_productos.api_producto_editar` (responde `codigo_ocupado`),
+  `presentaciones.validar` (ahora la ficha completa tampoco deja repetir el código de la unidad), el alta rápida de
+  la recepción, `api_productos` (campo `desactivado`) y `recepciones/api/buscar-barras`.
+  Ruta nueva `pos.api_quitar_codigo_barras` (bitácora `codigo_barras_quitado`); botón en `editar_producto.js`
+  (`ofrecerQuitarCodigo`). Lista de Productos: busca `producto_presentaciones.codigo_barras` y avisa «Hay N desactivados».
+- **Cobro**: `_modal_pago.html` botones +$… que SUMAN (`billetes` en pos_carrito.js), «✕ Borrar» y la cuenta
+  `#pago-billetes`. Los avisos largos del POS duran más.
+- **`app/recepciones_corregir.py`** (nuevo, ruta `recepciones.corregir_linea`, admin/DT): corrige «viene en»,
+  cantidad y valor de una línea (no rechazada) en borrador/cuarentena/aprobada. Recalcula costos por unidad
+  (conserva la proporción costo_unitario/costo_con_iva), actualiza el lote (inicial, disponible, costo; las ventas
+  toman el costo del lote), movimiento `ajuste` en el kardex, `total_pagar` si la factura está pendiente (si está
+  pagada no deja cambiar el valor), nota «[Corregida …]» en observaciones y bitácora `recepcion_linea_corregida`.
+  Si el lote ya tuvo ajustes a mano, avisa y ofrece no sumarlos dos veces.
+- **Recepción**: `marcarCambioCosto` muestra «⚠️ ¿Llegó en caja?» si el costo por unidad supera su precio de venta
+  o es 5 veces el de la compra anterior.
+- Pruebas: `tests/test_version_1121.py`.
 
 ### Versión 1.1.20 — avisos por WhatsApp, Telegram o los dos (2026-11-14)
 - **`app/avisos.py`** (nuevo): `canales()` → los canales escogidos Y configurados; `activo(aviso)`; `enviar(texto, aviso)`

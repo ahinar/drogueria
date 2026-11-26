@@ -1,0 +1,152 @@
+{% extends "base.html" %}
+{# CORREGIR UNA LÍNEA DE UNA RECEPCIÓN YA GUARDADA (versión 1.1.21). Ver app/recepciones_corregir.py.
+   Variables: rec, linea, lote (o None), ajustes, opciones (presentaciones), factor, cantidad, total,
+   form (lo que se escribió, si hubo error). #}
+{% block titulo %}Corregir línea · Recepción {{ rec['numero'] }}{% endblock %}
+{% block contenido %}
+{% set fv = form or {} %}{# lo escrito antes, si hubo un error al guardar #}
+<h1><span class="ico-emoji">✎</span> Corregir línea de la recepción {{ rec['numero'] }}</h1>
+
+<div class="rece-acciones">
+  <a class="boton secundario" href="{{ url_for('recepciones.ver', rec_id=rec['id']) }}">← Volver a la recepción</a>
+</div>
+
+{# Cómo quedó guardada (lo que se va a corregir) #}
+<div class="rece-info">
+  <div class="rece-info-campo"><span class="rece-label">Producto</span>
+    <strong>{{ linea['producto_nombre'] }}</strong>
+    <small class="suave">{{ linea['concentracion'] or '' }} {{ linea['lab_nombre'] or '' }}</small></div>
+  <div class="rece-info-campo"><span class="rece-label">Quedó guardado</span>
+    <strong>{{ '%g' % cantidad }} {{ linea['presentacion'] or linea['unidad_nombre'] or 'unidades' }}</strong>
+    {% if factor != 1 %}<small class="suave">= {{ '%g' % linea['cantidad_recibida'] }} {{ linea['unidad_nombre'] or '' }}</small>{% endif %}</div>
+  <div class="rece-info-campo"><span class="rece-label">Valor de la línea</span>
+    <strong>{{ total|pesos }}</strong>
+    <small class="suave">{{ linea['costo_unitario']|pesos }} c/{{ (linea['unidad_nombre'] or 'unidad')|lower }}</small></div>
+  {% if lote %}
+  <div class="rece-info-campo"><span class="rece-label">Lote {{ lote['lote'] or '' }}</span>
+    <strong>{{ '%g' % lote['cantidad_disponible'] }} disponibles</strong>
+    <small class="suave">de {{ '%g' % lote['cantidad_inicial'] }} que entraron</small></div>
+  {% endif %}
+</div>
+
+<form method="post" class="formulario corregir-linea" id="form-corregir"
+      data-unidad="{{ (linea['unidad_nombre'] or 'unidad')|lower }}"
+      data-lote-disponible="{{ lote['cantidad_disponible'] if lote else '' }}"
+      data-lote-inicial="{{ lote['cantidad_inicial'] if lote else '' }}"
+      data-ajustes="{{ ajustes }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+
+  <div class="fila-campos">
+    <label>¿En qué llegó?
+      <select name="viene_en" id="corr-viene" required>
+        {% for o in opciones %}
+        <option value="{{ o['id'] }}" data-factor="{{ o['factor'] }}"
+          {% if (fv.get('viene_en') or '') == (o['id']|string) or (not fv.get('viene_en') and o['factor'] == factor) %}selected{% endif %}>
+          {{ o['nombre'] }}{% if o['factor'] != 1 %} (trae {{ '%g' % o['factor'] }}){% endif %}</option>
+        {% endfor %}
+        <option value="otra" {% if fv.get('viene_en') == 'otra' %}selected{% endif %}>Otra caja…</option>
+      </select>
+    </label>
+    <label id="corr-otra" hidden>¿Cuántas trae? <small class="suave">(en {{ (linea['unidad_nombre'] or 'unidades')|lower }})</small>
+      <input type="number" name="factor_otro" id="corr-factor-otro" min="1" step="any" value="{{ fv.get('factor_otro', '') }}">
+    </label>
+    <label>¿Cuántas llegaron?
+      <input type="number" name="cantidad" id="corr-cantidad" min="0" step="any" required
+             value="{{ fv.get('cantidad', '%g' % cantidad) }}">
+    </label>
+    <label>Valor total de la línea (con IVA)
+      <input type="text" name="total" id="corr-total" inputmode="decimal" required
+             value="{{ fv.get('total', '%g' % total) }}">
+      <small class="suave">Normalmente NO cambia: lo que se pagó es lo mismo.
+        {% if rec['pago_estado'] == 'pagada' %}(La factura ya está pagada: no se puede cambiar.){% endif %}</small>
+    </label>
+  </div>
+
+  {# Cómo va a quedar (lo calcula static/js abajo, mientras se escribe) #}
+  <p class="aviso corregir-resumen" id="corr-resumen"></p>
+
+  {% if lote %}
+  <div class="fila-campos">
+    <label>¿Cuántas quedan disponibles en el lote?
+      <input type="number" name="disponible" id="corr-disponible" min="0" step="any" required
+             value="{{ fv.get('disponible', '%g' % lote['cantidad_disponible']) }}">
+      <small class="suave">Se calcula solo: las que hay + las que faltaron (o − las que sobraron).
+        Cuente en {{ (linea['unidad_nombre'] or 'unidades')|lower }}.</small>
+    </label>
+  </div>
+  {% if ajustes %}
+  {# Ej.: ya lo había arreglado a mano en Inventario (de 2 a 60): no sumarlo dos veces #}
+  <p class="aviso error">⚠️ Este lote ya tuvo ajustes a mano en Inventario por
+    <strong>{{ '%+g' % ajustes }}</strong>. Si ese ajuste fue para arreglar este mismo error,
+    no lo sume dos veces:
+    <button type="button" class="boton secundario" id="corr-sin-ajustes">Ya lo había ajustado a mano: usar <span id="corr-sin-ajustes-n"></span></button></p>
+  {% endif %}
+  {% endif %}
+
+  <label>Motivo de la corrección <small class="suave">(queda en el registro de calidad y en la bitácora)</small>
+    <input type="text" name="motivo" required maxlength="300" value="{{ fv.get('motivo', '') }}"
+           placeholder="Ej.: llegaron 2 cajas x 30 y se registraron como 2 tabletas">
+  </label>
+
+  <p><button type="submit" class="boton"><span class="ico-emoji">💾</span> Guardar corrección</button></p>
+</form>
+{% endblock %}
+
+{% block scripts_extra %}
+<script>
+/* Corregir línea (1.1.21): muestra cómo va a quedar mientras se escribe.
+   - unidades = cantidad × cuántas trae (2 cajas x 30 = 60 tabletas)
+   - costo de cada unidad = valor de la línea ÷ unidades
+   - disponibles del lote = las que hay + (unidades nuevas − las que entraron)
+     (si el usuario ya escribió a mano el disponible, no se le cambia) */
+(function () {
+  'use strict';
+  const form = document.getElementById('form-corregir');
+  const $ = (id) => document.getElementById(id);
+  const num = (t) => {                                    // '36.000' o '36000,5' → número
+    t = String(t || '').replace(/[$\s]/g, '');
+    if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+    else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, '');
+    return parseFloat(t) || 0;
+  };
+  const pesos = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+  const unidad = form.dataset.unidad;
+  const loteDisp = parseFloat(form.dataset.loteDisponible);
+  const loteIni = parseFloat(form.dataset.loteInicial);
+  const ajustes = parseFloat(form.dataset.ajustes) || 0;
+  let dispEscritoAMano = false;
+
+  function factor() {
+    const sel = $('corr-viene');
+    const otra = sel.value === 'otra';
+    $('corr-otra').hidden = !otra;
+    return otra ? num($('corr-factor-otro').value) : parseFloat(sel.selectedOptions[0].dataset.factor) || 1;
+  }
+  function pintar() {
+    const base = num($('corr-cantidad').value) * factor();
+    const total = num($('corr-total').value);
+    $('corr-resumen').textContent = base > 0
+      ? 'Quedará: ' + (+base.toFixed(2)) + ' ' + unidad + (base !== 1 ? 's' : '') +
+        ' a ' + pesos(total / base) + ' cada una (valor de la línea ' + pesos(total) + ').'
+      : 'Escriba cuántas llegaron.';
+    if (!isNaN(loteDisp) && $('corr-disponible')) {
+      const sugerido = Math.max(0, loteDisp + base - loteIni);
+      if (!dispEscritoAMano) $('corr-disponible').value = +sugerido.toFixed(2);
+      if ($('corr-sin-ajustes-n')) $('corr-sin-ajustes-n').textContent = +Math.max(0, sugerido - ajustes).toFixed(2);
+    }
+  }
+  ['corr-viene', 'corr-cantidad', 'corr-total', 'corr-factor-otro'].forEach((id) => {
+    $(id).addEventListener('input', pintar);
+    $(id).addEventListener('change', pintar);
+  });
+  if ($('corr-disponible')) $('corr-disponible').addEventListener('input', () => { dispEscritoAMano = true; });
+  if ($('corr-sin-ajustes')) $('corr-sin-ajustes').addEventListener('click', () => {
+    $('corr-disponible').value = $('corr-sin-ajustes-n').textContent;
+    dispEscritoAMano = true;
+  });
+  // Al volver con un error, se respeta el disponible que ya se había escrito
+  if ({{ 'true' if (form or {}).get('disponible') else 'false' }}) dispEscritoAMano = true;
+  pintar();
+})();
+</script>
+{% endblock %}

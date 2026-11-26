@@ -133,8 +133,14 @@ def api_productos():
                 if opcion["id"] == pres.PRINCIPAL:
                     presentacion_id = productos[0]["presentacion_defecto"]
                 break
+    # Versión 1.1.21: si no salió nada y lo escrito parece un código de barras, ¿es de un
+    # producto DESACTIVADO? Entonces el POS lo dice, en vez de «No se encontró ningún producto».
+    desactivado = None
+    if q and not productos and " " not in q:
+        from . import codigos_barras as cb
+        desactivado = cb.desactivado(get_db(), q)
     return jsonify({"ok": True, "productos": productos, "exacto": exacto,
-                    "presentacion_id": presentacion_id})
+                    "presentacion_id": presentacion_id, "desactivado": desactivado})
 
 @bp.route("/api/producto/<int:producto_id>")
 @login_required
@@ -309,6 +315,17 @@ def api_producto_editar(producto_id):
 
     nombre = (f.get("nombre") or "").strip()
     codigo_barras = (f.get("codigo_barras") or "").strip() or None
+
+    # ---- Versión 1.1.21: ¿algún código de barras ya lo tiene OTRO producto? ----
+    # (el de la unidad y los de las cajas/sobres). Se revisa TODO, también los productos
+    # desactivados, y el aviso dice CUÁL es. La ventana recibe "codigo_ocupado" para
+    # mostrar el botón «Quitárselo y ponérselo a este» (ver api_quitar_codigo_barras abajo).
+    from . import codigos_barras as cb
+    for codigo in [codigo_barras] + [x.strip() for x in f.getlist("pres_barras")]:
+        ocupado = cb.dueno(db, codigo, producto_id)
+        if ocupado:
+            return jsonify({"ok": False, "error": cb.texto(ocupado),
+                            "codigo_ocupado": cb.para_json(ocupado)}), 400
     # Versión 1.1.12: la ventana trae la sección "CÓMO SE VENDE" (precio de la unidad,
     # si se vende suelta, las otras presentaciones y cuál vende el POS por defecto).
     # Se guarda con las MISMAS reglas que la ficha completa (presentaciones.validar y
@@ -388,10 +405,7 @@ def api_producto_editar(producto_id):
                            "(escríbalo en la pestaña «Datos técnicos»).")
     if control_especial or p["cadena_frio"]:
         maneja_vencimiento = 1   # misma regla que el formulario completo de productos
-    if codigo_barras and db.execute(
-            "SELECT 1 FROM productos WHERE codigo_barras = ? AND id <> ?",
-            (codigo_barras, producto_id)).fetchone():
-        return _json_error("Ese código de barras ya lo tiene otro producto.")
+    # (El código de barras repetido ya se revisó arriba, al principio: versión 1.1.21)
 
     # ---- Versión 1.1.18: «solo revisar» ----
     # La ventana «Editar producto» guarda en dos partes (datos técnicos y venta). Para que no
@@ -501,3 +515,32 @@ def api_producto_editar(producto_id):
     registrar("producto_editado", "productos", producto_id,
               "desde POS · " + ("; ".join(cambios) if cambios else "sin cambios"))
     return jsonify({"ok": True, "cambios": len(cambios)})
+
+
+# ---------------------------------------------------------------------
+# Versión 1.1.21: «Quitárselo y ponérselo a este»
+# ---------------------------------------------------------------------
+@bp.route("/api/producto/<int:producto_id>/quitar-codigo-barras", methods=["POST"])
+@login_required
+@roles_required("administrador", "director_tecnico")
+def api_quitar_codigo_barras(producto_id):
+    """Le quita un código de barras a los OTROS productos (casi siempre uno desactivado),
+    para que la ventana «Editar producto» pueda ponérselo a ESTE al volver a guardar.
+
+    Solo quita: no le pone el código a este producto (eso lo hace el Guardar normal,
+    que vuelve a revisar todo). Queda anotado en la bitácora.
+    """
+    from . import codigos_barras as cb
+    db = get_db()
+    if db.execute("SELECT 1 FROM productos WHERE id = ?", (producto_id,)).fetchone() is None:
+        return _json_error("El producto no existe.", 404)
+    codigo = (request.form.get("codigo") or "").strip()
+    if not codigo:
+        return _json_error("Falta el código de barras.")
+    nombres = cb.quitar(db, codigo, producto_id)
+    if not nombres:
+        return _json_error("Ese código ya no lo tiene ningún otro producto: vuelva a tocar Guardar.")
+    db.commit()
+    registrar("codigo_barras_quitado", "productos", producto_id,
+              f"codigo={codigo} se le quitó a: {', '.join(nombres)}")
+    return jsonify({"ok": True, "quitado_a": nombres})

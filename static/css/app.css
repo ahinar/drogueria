@@ -3435,3 +3435,10 @@ table.compacta td > p:not(:first-child)::before { content: " · "; }
 /* Configuración → Alertas al celular (versión 1.1.20): grupos de casillas y títulos de cada canal */
 .avisos-grupo { display: flex; flex-direction: column; gap: .2rem; margin: .4rem 0 .8rem; }
 .avisos-canal { margin: 1rem 0 .3rem; padding-top: .7rem; border-top: 1px solid #e6ebf0; font-size: 1rem; }
+/* 1.1.21: «⚠️ ¿Llegó en caja?» (el costo por unidad parece el de una caja entera) */
+.linea-costo-cambio.alerta { color: #b3261e; background: #fdecea; border: 1px solid #f1a7a1; font-weight: 600; }
+/* 1.1.21: corregir una línea de la recepción */
+.linea-corregida { color: #8a5a00; font-style: italic; }
+.corregir-linea .fila-campos { display: flex; flex-wrap: wrap; gap: .8rem 1.2rem; }
+.corregir-linea .fila-campos label { flex: 1 1 200px; }
+.corregir-resumen:empty { display: none; }

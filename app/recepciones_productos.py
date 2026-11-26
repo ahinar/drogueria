@@ -109,7 +109,11 @@ def api_buscar_barras():
             presentacion_id = pp["id"]
             fila = db.execute(_SELECT_BUSQUEDA + "WHERE p.activo = 1 AND p.id = ?", (pp["producto_id"],)).fetchone()
     if fila is None:
-        return jsonify({"ok": False, "error": "Producto no encontrado."})
+        # 1.1.21: si es de un producto DESACTIVADO, se dice (antes solo «no encontrado»)
+        from . import codigos_barras as cb
+        desactivado = cb.desactivado(db, codigo)
+        return jsonify({"ok": False, "error": desactivado or "Producto no encontrado.",
+                        "desactivado": bool(desactivado)})
     return jsonify({"ok": True, "producto": _fila_a_dict(fila), "presentacion_id": presentacion_id})
 
 
@@ -183,11 +187,12 @@ def api_crear_producto():
     # Costo de la unidad de venta (el del sello): se guarda el de 1 unidad
     costo_unidad = round(_num((request.form.get("venta_costo") or "").strip(), 0.0) / factor, 4)
     codigo_barras = (request.form.get("codigo_barras") or "").strip() or None
-    if codigo_barras and get_db().execute(
-            "SELECT 1 FROM productos WHERE codigo_barras = ? UNION ALL "
-            "SELECT 1 FROM producto_presentaciones WHERE codigo_barras = ?",
-            (codigo_barras, codigo_barras)).fetchone():
-        return jsonify({"ok": False, "error": f"El código de barras {codigo_barras} ya lo tiene otro producto."}), 400
+    # 1.1.21: el aviso dice CUÁL producto lo tiene y si está desactivado (ver app/codigos_barras.py)
+    from . import codigos_barras as cb
+    ocupado = cb.dueno(get_db(), codigo_barras)
+    if ocupado:
+        return jsonify({"ok": False, "error": cb.texto(ocupado) +
+                        " Quíteselo a ese producto (en Productos) o deje el código vacío."}), 400
 
     maneja_venc = 1 if request.form.get("maneja_vencimiento") else 0
     requiere_formula = 1 if request.form.get("requiere_formula") else 0

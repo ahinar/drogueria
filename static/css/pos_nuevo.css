@@ -519,3 +519,10 @@
 /* Versión 1.1.18: fila de «Cómo se vende» sin precio (no deja guardar) */
 #modal-editar-producto .editar-fila-error td { background: #fdecec; }
 #modal-editar-producto .editar-fila-error input[name="pres_precio"] { border-color: #c62828; box-shadow: 0 0 0 2px #f5c2c2; }
+
+/* 1.1.21: botón «Quitárselo a … y ponérselo a este» debajo del error de código repetido */
+.editar-error .editar-quitar-codigo { margin-top: .5rem; white-space: normal; text-align: left; }
+
+/* 1.1.21: los billetes se suman; «Borrar» y la cuenta (20.000 + 20.000 = 40.000) */
+.pos-pago-rapidos .pago-borrar { color: #b3261e; }
+.pago-billetes { font-size: .85rem; margin: -.2rem 0 .3rem; }

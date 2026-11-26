@@ -136,16 +136,15 @@ def validar(filas, unidad_principal_id, producto_id=None, codigo_barras_principa
     errores = []
     db = get_db()
     vistas, codigos = set(), set()
+    # 1.1.21: ¿quién tiene ya el código? (también productos DESACTIVADOS; ver app/codigos_barras.py)
+    from . import codigos_barras as cb
     if codigo_barras_principal:
         codigos.add(codigo_barras_principal)
-        # El código del producto tampoco puede ser el de una caja/sobre de OTRO producto
-        otro = db.execute(
-            "SELECT p.nombre FROM producto_presentaciones pp JOIN productos p ON p.id = pp.producto_id "
-            "WHERE pp.codigo_barras = ? AND pp.producto_id IS NOT ? LIMIT 1",
-            (codigo_barras_principal, producto_id)).fetchone()
+        # El código del producto no puede ser el de OTRO producto (ni el de su caja/sobre).
+        # (Antes la ficha completa de Productos no revisaba el de la unidad: dejaba repetirlo.)
+        otro = cb.dueno(db, codigo_barras_principal, producto_id)
         if otro:
-            errores.append(f"El código de barras {codigo_barras_principal} ya es de una "
-                           f"presentación de '{otro['nombre']}'.")
+            errores.append(cb.texto(otro))
 
     # Versión 1.1.18: el error dice CUÁL presentación es («SELLO X 10»), no solo «Presentación 1»
     nombres = {r["id"]: r["nombre"] for r in db.execute("SELECT id, nombre FROM unidades_medida")}
@@ -175,15 +174,9 @@ def validar(filas, unidad_principal_id, producto_id=None, codigo_barras_principa
             if f["barras"] in codigos:
                 errores.append(f"{quien}: el código de barras {f['barras']} está repetido.")
             codigos.add(f["barras"])
-            otro = db.execute(
-                "SELECT nombre FROM productos WHERE codigo_barras = ? AND id IS NOT ? "
-                "UNION ALL "
-                "SELECT p.nombre FROM producto_presentaciones pp JOIN productos p ON p.id = pp.producto_id "
-                "WHERE pp.codigo_barras = ? AND pp.producto_id IS NOT ? LIMIT 1",
-                (f["barras"], producto_id, f["barras"], producto_id)).fetchone()
+            otro = cb.dueno(db, f["barras"], producto_id)
             if otro:
-                errores.append(f"{quien}: el código de barras {f['barras']} ya lo tiene "
-                               f"'{otro['nombre']}'.")
+                errores.append(f"{quien}: {cb.texto(otro)}")
     return errores
 
 
