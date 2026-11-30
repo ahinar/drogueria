@@ -514,6 +514,13 @@ Notas:
 | 1.1.19 | 2026-11-13 | TABLAS COMPACTAS en todo el programa (un renglón, letra 12, celda 15, filas de dos colores, columnas al tamaño de su contenido y ancho ajustable arrastrando el borde del título, recordado en cada computador), menos la recepción en curso. LISTA DE PRODUCTOS sin botones por fila: el nombre abre la ficha (y doble clic en la fila) y botón «Acciones (N) ▾» arriba («Editar» solo con uno marcado). SUBTOTAL por línea al ver una recepción, con la suma al pie. LIMPIEZA EN EL INICIO desde que se abre el local, con «✓ Hecho» y colores (gris, amarillo, verde, rojo si el período pasado quedó sin marcar) |
 | 1.1.20 | 2026-11-14 | ALERTAS POR WHATSAPP (CallMeBot, gratis, al propio celular): en Configuración → Alertas al celular se escoge «¿Por dónde avisar?» Telegram, WhatsApp o los dos; número + clave (apikey) de CallMeBot y botón «Mandar prueba por WhatsApp». Cada canal va por aparte: si uno falla, el otro llega. Trae también todo lo de la 1.1.18 y la 1.1.19 |
 | 1.1.21 | 2026-11-26 | CÓDIGO DE BARRAS «FANTASMA»: el aviso dice qué producto lo tiene (y si está desactivado) con botón «Quitárselo y ponérselo a este»; POS, Recepción y Productos avisan si el código es de un desactivado; la lista busca también códigos de cajas/sobres. BILLETES QUE SE SUMAN al cobrar (+$2.000 … +$100.000, Borrar). «✎ CORREGIR» UNA LÍNEA DE RECEPCIÓN ya guardada (en qué llegó, cantidad, valor): arregla lote, costo, kardex y cuentas por pagar. Aviso «⚠️ ¿Llegó en caja?» al recibir |
+| 1.1.22 | 2026-11-30 | ARREGLO: al pagar una factura (Cuentas por pagar y recepción de contado) no salían las cuentas nuevas de Configuración → Formas de pago (ej. «Caja Social») y sí salían las ocultas |
+
+### Versión 1.1.22 — cuentas nuevas al pagar facturas (2026-11-30)
+- `cuentas_pagar.ORIGENES` era un diccionario armado al importar el módulo (sin base de datos: solo las 3 cuentas
+  iniciales). Ahora es la función `origenes(incluir_ocultas=False)`: para pagar, solo las visibles; para mostrar
+  pagos viejos, todas. La usan `cuentas_pagar` (pagar, índice, revisar) y `recepciones` (formulario, contado, ver).
+- Pruebas: `tests/test_version_1122.py`.
 
 ### Versión 1.1.21 — código de barras, billetes y corregir recepción (2026-11-26)
 - **`app/codigos_barras.py`** (nuevo): `dueno(db, codigo, producto_id)` mira productos Y presentaciones, activos o no;

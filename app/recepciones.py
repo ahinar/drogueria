@@ -103,7 +103,8 @@ def _contexto_form(rec=None):
         "empaques": EMPAQUES,
         "resultados": RESULTADOS,
         # Versión 1.1.7: de dónde puede salir la plata si la factura se paga de contado
-        "origenes_pago": __import__("app.cuentas_pagar", fromlist=["ORIGENES"]).ORIGENES,
+        # (1.1.22: se calcula en el momento, para que salgan las cuentas nuevas de Configuración)
+        "origenes_pago": __import__("app.cuentas_pagar", fromlist=["origenes"]).origenes(),
         "numero_sugerido": _siguiente_numero() if not rec else None,
         "recepcion": rec,
         "lineas": _lineas_de(rec["id"]) if rec else [],
@@ -428,7 +429,8 @@ def nueva():
         pago_modo = request.form.get("pago_modo", "credito")
         pago_vence = request.form.get("pago_vence", "").strip()
         pago_origen = request.form.get("pago_origen", "").strip()
-        from .cuentas_pagar import ORIGENES as ORIGENES_PAGO, registrar_pago, total_de_lineas
+        from .cuentas_pagar import origenes, registrar_pago, total_de_lineas
+        ORIGENES_PAGO = origenes()            # (1.1.22: con las cuentas que haya HOY en Configuración)
         caja_abierta = get_db().execute("SELECT 1 FROM cajas WHERE estado = 'abierta'").fetchone()
 
         if not factura and not remision:
@@ -767,11 +769,11 @@ def ver(rec_id):
         "SELECT * FROM proveedores WHERE id = ?", (rec["proveedor_id"],)
     ).fetchone()
     # Versión 1.1.7: el pago de esta factura (si ya se pagó)
-    from .cuentas_pagar import ORIGENES
+    from .cuentas_pagar import origenes
     pago = get_db().execute("SELECT * FROM pagos_proveedores WHERE recepcion_id = ? AND anulado = 0 "
                             "ORDER BY id DESC LIMIT 1", (rec_id,)).fetchone()
     return render_template("recepciones/ver.html",
-                           rec=rec, lineas=lineas, proveedor=proveedor, pago=pago, origenes_pago=ORIGENES,
+                           rec=rec, lineas=lineas, proveedor=proveedor, pago=pago, origenes_pago=origenes(incluir_ocultas=True),
                            estados=ESTADOS, empaques=EMPAQUES, resultados=RESULTADOS)
 
 

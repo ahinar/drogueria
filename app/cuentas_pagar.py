@@ -40,12 +40,24 @@ from . import formas_pago as fp   # versión 1.1.14: formas de pago y cuentas (c
 
 bp = Blueprint("cuentas_pagar", __name__, url_prefix="/cuentas-por-pagar")
 
-ORIGENES = {
-    "caja_menor": "Caja menor (efectivo)",
-    "caja_pos": "Caja del POS (efectivo)",
-    **{c: fp.nombre(c) for c in fp.TODAS_LAS_CUENTAS},       # Nequi, Davivienda, Daviplata
-    "otro": "Otro (bolsillo u otra cuenta: no mueve cajas)",
-}
+def origenes(incluir_ocultas=False):
+    """De dónde puede salir la plata para pagarle a un proveedor: {clave: nombre}.
+
+    Versión 1.1.22 (lo encontró Fernando): antes esto era una lista FIJA (ORIGENES) que
+    se armaba UNA sola vez, al prender el programa, y antes de abrir la base de datos.
+    Por eso solo traía Nequi, Davivienda y Daviplata: una cuenta nueva creada en
+    Configuración → Formas de pago (ej. «Caja Social») no salía al pagar una factura,
+    y una oculta (ej. Davivienda) seguía saliendo. Ahora se calcula cada vez:
+      incluir_ocultas=False → para PAGAR (solo las cuentas que se ven).
+      incluir_ocultas=True  → para MOSTRAR pagos viejos (que salga el nombre aunque esté oculta).
+    """
+    claves = fp.TODAS_LAS_CUENTAS if incluir_ocultas else fp.CLAVES_CUENTAS
+    return {
+        "caja_menor": "Caja menor (efectivo)",
+        "caja_pos": "Caja del POS (efectivo)",
+        **{c: fp.nombre(c) for c in claves},                  # Nequi, Caja Social, Daviplata...
+        "otro": "Otro (bolsillo u otra cuenta: no mueve cajas)",
+    }
 
 # Para facturas viejas ("por revisar") que ya se habían pagado NO se ofrece caja menor
 # ni caja del POS: esa plata salió hace días y descontarla hoy dañaría el saldo de hoy.
@@ -111,7 +123,7 @@ def registrar_pago(db, rec, monto, fecha, origen, observaciones=None):
     rec = fila de recepciones (con proveedor_id). No hace commit.
     Devuelve (pago_id, None) o (None, "mensaje de error").
     """
-    if origen not in ORIGENES:
+    if origen not in origenes():
         return None, "Escoge de dónde salió la plata."
     if not monto or monto <= 0:
         return None, "El valor del pago debe ser mayor a cero."
@@ -193,7 +205,8 @@ def index():
     proveedores = db.execute("SELECT DISTINCT p.id, p.razon_social FROM proveedores p JOIN recepciones r "
                              "ON r.proveedor_id = p.id ORDER BY p.razon_social COLLATE ES").fetchall()
     return render_template("cuentas_pagar/index.html", ver=ver, pendientes=pendientes, por_revisar=por_revisar,
-                           pagos=pagos, por_proveedor=por_proveedor, r=resumen(db), origenes=ORIGENES,
+                           pagos=pagos, por_proveedor=por_proveedor, r=resumen(db),
+                           origenes=origenes(incluir_ocultas=True),     # (para el nombre de pagos viejos)
                            origenes_antiguos=origenes_antiguos(), proveedores=proveedores, proveedor=proveedor,
                            hoy=date.today().isoformat())
 
@@ -224,11 +237,11 @@ def pagar(rec_id):
                 db.commit()
                 registrar("pago_proveedor", "pagos_proveedores", pago_id,
                           f"recepcion={rec['numero']} monto={monto} origen={origen}")
-                flash(f"Pago registrado: {pesos(monto)} a {rec['proveedor_nombre']} desde {ORIGENES[origen]}.", "ok")
+                flash(f"Pago registrado: {pesos(monto)} a {rec['proveedor_nombre']} desde {origenes()[origen]}.", "ok")
                 return redirect(url_for("cuentas_pagar.index"))
     saldos, caja = saldos_origen(db)
     return render_template("cuentas_pagar/pagar.html", rec=rec, dias=_dias(rec["pago_vence"]),
-                           origenes=ORIGENES, saldos=saldos, caja=caja, hoy=date.today().isoformat())
+                           origenes=origenes(), saldos=saldos, caja=caja, hoy=date.today().isoformat())
 
 
 @bp.route("/revisar/<int:rec_id>", methods=["POST"])
@@ -262,7 +275,7 @@ def revisar(rec_id):
         if error:
             flash(error, "error")
             return redirect(url_for("cuentas_pagar.index", ver="por_revisar"))
-        texto = f"queda como pagada ({ORIGENES[origen]})"
+        texto = f"queda como pagada ({origenes()[origen]})"
     elif accion == "no_aplica":
         db.execute("UPDATE recepciones SET pago_estado = 'no_aplica' WHERE id = ?", (rec_id,))
         texto = "queda como «no hay que pagarla»"
