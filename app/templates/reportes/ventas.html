@@ -86,7 +86,8 @@
     <h2><span class="ico-emoji">💳</span> Por forma de pago</h2>
     <table class="rep-tabla">
       <thead><tr><th>Forma</th><th class="num">Ventas</th><th class="num">Total</th><th class="num">%</th></tr></thead>
-      <tbody>{% for f in d.por_pago %}<tr><td>{{ f.nombre }}<div class="rep-barra" style="width:{{ f.pct }}%"></div></td>
+      {# 1.1.23: el pago mixto se reparte en cada forma; debajo dice cuánto vino de pagos mixtos #}
+      <tbody>{% for f in d.por_pago %}<tr><td>{{ f.nombre }}{% if f.mixto %}<br><small class="suave">incl. {{ pesos(f.mixto) }} de pagos mixtos</small>{% endif %}<div class="rep-barra" style="width:{{ f.pct }}%"></div></td>
         <td class="num">{{ f.n }}</td><td class="num">{{ pesos(f.total) }}</td><td class="num">{{ pct(f.pct) }}</td></tr>{% endfor %}</tbody>
     </table>
   </div>

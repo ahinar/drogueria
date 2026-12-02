@@ -85,7 +85,7 @@
           <span class="tag-error">▼ {{ meta[1] }} {{ meta[0] }}</span>
         {% endif %}
       </td>
-      <td>{{ m['motivo'] or '—' }}{% if m['retiro_dueno'] %} <span class="tag-dueno"><span class="ico-emoji">👤</span> dueño</span>{% endif %}</td>
+      <td>{{ m['motivo'] or '—' }}{% if m['anulado'] %} <span class="tag-error" title="El gasto se anuló: este movimiento ya no resta del saldo">gasto anulado · no cuenta</span>{% endif %}{% if m['retiro_dueno'] %} <span class="tag-dueno"><span class="ico-emoji">👤</span> dueño</span>{% endif %}</td>
       <td>{{ m['usuario_nombre'] or '—' }}</td>
       <td style="text-align:right"><strong>{{ m['monto']|pesos }}</strong></td>
     </tr>

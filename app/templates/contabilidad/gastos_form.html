@@ -48,6 +48,25 @@
       </label>
     </div>
 
+    {# 1.1.23 (pedido de Fernando): si se paga en EFECTIVO, ¿de qué caja salió la plata?
+       Caja menor → baja su saldo · Caja del POS abierta → cuenta en el cierre · Ninguna → no toca cajas.
+       Se ve solo con «Efectivo» (el JavaScript de abajo la muestra u oculta). Ver app/gastos_caja.py #}
+    <div id="gasto-origen" class="gasto-origen">
+      <span class="gasto-origen-titulo">¿De dónde salió la plata? *</span>
+      {% if caja_cerrada %}
+      <p class="aviso">🔒 Salió de una caja del POS que ya se cerró: el monto, la forma de pago y de dónde salió no se pueden cambiar.</p>
+      <input type="hidden" name="origen" value="pos">
+      {% else %}
+      {% for clave, texto in origenes_gasto.items() %}
+      {% set sin_caja = clave == 'pos' and not caja_pos_numero and not (gasto and gasto['origen'] == 'pos') %}
+      <label class="gasto-origen-opcion{% if sin_caja %} deshabilitada{% endif %}">
+        <input type="radio" name="origen" value="{{ clave }}" {% if origen_escogido == clave %}checked{% endif %} {% if sin_caja %}disabled{% endif %}>
+        {{ texto }}{% if clave == 'pos' %}{% if caja_pos_numero %} — caja #{{ caja_pos_numero }}{% elif sin_caja %} — no hay caja abierta{% endif %}{% endif %}
+      </label>
+      {% endfor %}
+      {% endif %}
+    </div>
+
     <div class="grid-2">
       <label>Proveedor (opcional)
         <select name="proveedor_id">
@@ -75,4 +94,14 @@
     <a class="boton secundario" href="{{ url_for('contabilidad.gastos_lista') }}">Cancelar</a>
   </div>
 </form>
+<script>
+/* 1.1.23: «¿De dónde salió la plata?» solo tiene sentido si se pagó en efectivo */
+(function () {
+  const forma = document.querySelector('select[name="forma_pago"]');
+  const caja = document.getElementById('gasto-origen');
+  function mostrar() { caja.hidden = forma.value !== 'efectivo'; }
+  forma.addEventListener('change', mostrar);
+  mostrar();
+})();
+</script>
 {% endblock %}

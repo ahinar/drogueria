@@ -1572,6 +1572,14 @@ MIGRATIONS = [
     # decían «solo efectivo, nequi, davivienda...» se cambian por «no vacío», porque
     # ahora la lista la decide Configuración (ver _migracion_44_formas_configurables).
     (44, lambda conn: _migracion_44_formas_configurables(conn)),
+    # Versión 1.1.23 — GASTOS EN EFECTIVO: de qué caja salió la plata (app/gastos_caja.py).
+    # La salida de la caja del POS ahora dice de qué gasto es, para poder arreglarla si el
+    # gasto se edita o se anula mientras la caja sigue abierta.
+    (45, """
+        ALTER TABLE caja_movimientos ADD COLUMN gasto_id INTEGER;
+        CREATE INDEX IF NOT EXISTS idx_caja_mov_gasto ON caja_movimientos (gasto_id);
+        CREATE INDEX IF NOT EXISTS idx_caja_menor_gasto ON caja_menor_movimientos (gasto_id);
+    """),
 ]
 
 

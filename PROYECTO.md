@@ -515,6 +515,21 @@ Notas:
 | 1.1.20 | 2026-11-14 | ALERTAS POR WHATSAPP (CallMeBot, gratis, al propio celular): en Configuración → Alertas al celular se escoge «¿Por dónde avisar?» Telegram, WhatsApp o los dos; número + clave (apikey) de CallMeBot y botón «Mandar prueba por WhatsApp». Cada canal va por aparte: si uno falla, el otro llega. Trae también todo lo de la 1.1.18 y la 1.1.19 |
 | 1.1.21 | 2026-11-26 | CÓDIGO DE BARRAS «FANTASMA»: el aviso dice qué producto lo tiene (y si está desactivado) con botón «Quitárselo y ponérselo a este»; POS, Recepción y Productos avisan si el código es de un desactivado; la lista busca también códigos de cajas/sobres. BILLETES QUE SE SUMAN al cobrar (+$2.000 … +$100.000, Borrar). «✎ CORREGIR» UNA LÍNEA DE RECEPCIÓN ya guardada (en qué llegó, cantidad, valor): arregla lote, costo, kardex y cuentas por pagar. Aviso «⚠️ ¿Llegó en caja?» al recibir |
 | 1.1.22 | 2026-11-30 | ARREGLO: al pagar una factura (Cuentas por pagar y recepción de contado) no salían las cuentas nuevas de Configuración → Formas de pago (ej. «Caja Social») y sí salían las ocultas |
+| 1.1.23 | 2026-12-01 | GASTOS EN EFECTIVO: «¿De dónde salió la plata?» (caja menor, caja del POS abierta o ninguna) en Gastos → Nuevo gasto; al editar o anular, la caja se arregla sola. REPORTE DE VENTAS: el pago mixto se reparte en cada forma de pago |
+
+### Versión 1.1.23 — gastos en efectivo por caja y pago mixto repartido (2026-12-01)
+- **`app/gastos_caja.py`** (nuevo): `ORIGENES` (caja_menor / pos / ninguna), `sincronizar(db, gasto_id)` deja
+  las cajas de acuerdo con el gasto (crea, actualiza o quita el movimiento de caja menor y la salida de la caja del
+  POS), `caja_cerrada()` y `texto_origen()`. Lo usan `contabilidad.gastos_nuevo/editar/anular`.
+  Si la caja del POS del gasto ya se cerró, no se deja cambiar monto, forma ni origen, y anular no toca esa caja.
+  Gastos viejos (origen 'general') arrancan en «No afecta ninguna caja» al editarlos.
+- **Caja menor**: `saldo_actual` ya no resta los «Gasto pagado» de gastos ANULADOS (`CUENTA`); en la lista salen
+  marcados «gasto anulado · no cuenta». También aplica a los gastos del 💸 del POS.
+- **Migración 45**: `caja_movimientos.gasto_id` (la salida del POS dice de qué gasto es; `pos.api_gasto` la llena)
+  e índices. Las salidas de gastos del POS anteriores se amarran por caja y motivo la primera vez.
+- **Reporte de ventas**: `informes._por_forma_de_pago` reparte cada venta mixta según `venta_pagos` (en proporción,
+  también con el filtro productos/venta libre); la tabla dice «incl. $X de pagos mixtos».
+- Pruebas: `tests/test_version_1123.py`.
 
 ### Versión 1.1.22 — cuentas nuevas al pagar facturas (2026-11-30)
 - `cuentas_pagar.ORIGENES` era un diccionario armado al importar el módulo (sin base de datos: solo las 3 cuentas

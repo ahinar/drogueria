@@ -305,16 +305,18 @@ def gastos_lista():
 
     filas = db.execute(
         f"SELECT g.*, c.nombre AS categoria_nombre, "
-        f"       p.razon_social AS proveedor_nombre "
+        f"       p.razon_social AS proveedor_nombre, cj.numero AS caja_numero "
         f"FROM gastos g "
         f"LEFT JOIN catalogos c ON c.id = g.categoria_id "
         f"LEFT JOIN proveedores p ON p.id = g.proveedor_id "
+        f"LEFT JOIN cajas cj ON cj.id = g.caja_id "          # 1.1.23: «Caja POS #12»
         f"{where} "
         f"ORDER BY g.fecha DESC, g.id DESC LIMIT 1000",
         params,
     ).fetchall()
 
     total_filtro = sum((f["monto"] or 0) for f in filas)
+    from .gastos_caja import texto_origen          # 1.1.23: columna «De dónde salió»
 
     return render_template(
         "contabilidad/gastos_lista.html",
@@ -326,6 +328,7 @@ def gastos_lista():
         hasta=hasta,
         filtro=filtro,
         total_filtro=total_filtro,
+        texto_origen=texto_origen,
     )
 
 
@@ -354,6 +357,8 @@ def _leer_form():
         "descripcion": request.form.get("descripcion", "").strip(),
         "monto": num("monto", 0.0),
         "forma_pago": request.form.get("forma_pago", "efectivo").strip(),
+        # 1.1.23: si es en efectivo, ¿de qué caja salió? (caja_menor / pos / ninguna; ver gastos_caja.py)
+        "origen": (request.form.get("origen") or "ninguna").strip(),
         "proveedor_id": cat("proveedor_id"),
         "comprobante": request.form.get("comprobante", "").strip() or None,
         "observaciones": request.form.get("observaciones", "").strip() or None,
@@ -372,7 +377,40 @@ def _validar(datos):
         errores.append("El monto debe ser mayor a cero.")
     if datos["forma_pago"] not in fp.FORMAS_MOVIMIENTO:
         errores.append("Forma de pago inválida.")
+    # 1.1.23: de qué caja salió el efectivo (si no es efectivo, no toca ninguna caja)
+    from .gastos_caja import ORIGENES, caja_pos_abierta
+    if datos["forma_pago"] != "efectivo":
+        datos["origen"] = "ninguna"
+    elif datos["origen"] not in ORIGENES:
+        errores.append("Escoge de dónde salió la plata.")
+    elif datos["origen"] == "pos" and caja_pos_abierta(get_db()) is None and not datos.get("_caja_actual"):
+        errores.append("No hay caja del POS abierta: escoja «Caja menor» u otra opción.")
     return errores
+
+
+def _datos_origen(gasto, cerrada=False):
+    """Lo que necesita el formulario para «¿De dónde salió la plata?» (1.1.23).
+
+    Un gasto NUEVO arranca en «Caja menor». Uno VIEJO (de antes de la 1.1.23, origen
+    'general') arranca en «No afecta ninguna caja», para que al editarlo no se descuente
+    de repente de una caja algo que se pagó hace tiempo.
+    """
+    from .gastos_caja import ORIGENES, caja_pos_abierta
+    caja = caja_pos_abierta(get_db())
+    if gasto is None:
+        escogido = "caja_menor"
+    else:
+        escogido = gasto["origen"] if gasto["origen"] in ORIGENES else "ninguna"
+    return {"origenes_gasto": ORIGENES, "origen_escogido": escogido,
+            "caja_pos_numero": caja["numero"] if caja else None, "caja_cerrada": cerrada}
+
+
+def _texto_caja(datos):
+    """« Se descontó de la caja menor.» (para el mensaje al guardar). 1.1.23."""
+    if datos["forma_pago"] != "efectivo":
+        return ""
+    return {"caja_menor": " Se descontó de la caja menor.",
+            "pos": " Se descontó de la caja del POS (cuenta en el cierre)."}.get(datos["origen"], "")
 
 
 @bp.route("/gastos/nuevo", methods=["GET", "POST"])
@@ -386,17 +424,22 @@ def gastos_nuevo():
             fecha_completa = datos["fecha"] + " " + datetime.now().strftime("%H:%M:%S")
             db = get_db()
             cur = db.execute(
-                "INSERT INTO gastos (fecha, categoria_id, descripcion, monto, forma_pago, "
+                "INSERT INTO gastos (fecha, categoria_id, descripcion, monto, forma_pago, origen, "
                 "proveedor_id, comprobante, observaciones, usuario_id, usuario_nombre, activo, creado_en) "
-                "VALUES (?,?,?,?,?,?,?,?,?,?,1,?)",
+                "VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?)",
                 (fecha_completa, datos["categoria_id"], datos["descripcion"], datos["monto"],
-                 datos["forma_pago"], datos["proveedor_id"], datos["comprobante"],
+                 datos["forma_pago"], datos["origen"], datos["proveedor_id"], datos["comprobante"],
                  datos["observaciones"], g.user["id"], g.user["nombre"], ahora()),
             )
+            # 1.1.23: baja la plata de la caja escogida (caja menor o caja del POS)
+            from .gastos_caja import sincronizar
+            aviso = sincronizar(db, cur.lastrowid)
             db.commit()
             registrar("gasto_creado", "gastos", cur.lastrowid,
-                      f"monto={datos['monto']} categoria={datos['categoria_id']}")
-            flash("Gasto registrado.", "ok")
+                      f"monto={datos['monto']} categoria={datos['categoria_id']} origen={datos['origen']}")
+            flash("Gasto registrado." + _texto_caja(datos), "ok")
+            if aviso:
+                flash(aviso, "error")
             return redirect(url_for("contabilidad.gastos_lista"))
         for e in errores:
             flash(e, "error")
@@ -407,6 +450,7 @@ def gastos_nuevo():
         categorias=_categorias_gasto(),
         proveedores=_proveedores(),
         hoy=date.today().isoformat(),
+        **_datos_origen(None),
     )
 
 
@@ -419,23 +463,36 @@ def gastos_editar(gasto_id):
     if gasto is None:
         abort(404)
 
+    from .gastos_caja import caja_cerrada, sincronizar
+    cerrada = caja_cerrada(db, gasto)        # ¿salió de una caja del POS que ya se cerró?
     if request.method == "POST":
         datos = _leer_form()
+        # Si el gasto ya estaba en la caja del POS abierta, se puede dejar ahí (aunque sea la misma)
+        datos["_caja_actual"] = gasto["origen"] == "pos" and bool(gasto["caja_id"])
         errores = _validar(datos)
+        # 1.1.23: la plata de una caja del POS ya CERRADA no se puede cambiar
+        if cerrada and (abs(datos["monto"] - gasto["monto"]) >= 0.5 or datos["forma_pago"] != "efectivo"
+                        or datos["origen"] != "pos"):
+            errores.append("Este gasto salió de una caja del POS que ya se cerró: no se puede cambiar "
+                           "el monto, la forma de pago ni de dónde salió (sí la descripción, la "
+                           "categoría y lo demás).")
         if not errores:
             fecha_completa = datos["fecha"] + " " + datetime.now().strftime("%H:%M:%S")
             db.execute(
                 "UPDATE gastos SET fecha=?, categoria_id=?, descripcion=?, monto=?, "
-                "forma_pago=?, proveedor_id=?, comprobante=?, observaciones=?, actualizado_en=? "
+                "forma_pago=?, origen=?, proveedor_id=?, comprobante=?, observaciones=?, actualizado_en=? "
                 "WHERE id=?",
                 (fecha_completa, datos["categoria_id"], datos["descripcion"], datos["monto"],
-                 datos["forma_pago"], datos["proveedor_id"], datos["comprobante"],
+                 datos["forma_pago"], datos["origen"], datos["proveedor_id"], datos["comprobante"],
                  datos["observaciones"], ahora(), gasto_id),
             )
+            aviso = sincronizar(db, gasto_id)          # 1.1.23: ajusta la caja
             db.commit()
             registrar("gasto_editado", "gastos", gasto_id,
-                      f"monto={datos['monto']}")
-            flash("Gasto actualizado.", "ok")
+                      f"monto={datos['monto']} origen={datos['origen']}")
+            flash("Gasto actualizado." + _texto_caja(datos), "ok")
+            if aviso:
+                flash(aviso, "error")
             return redirect(url_for("contabilidad.gastos_lista"))
         for e in errores:
             flash(e, "error")
@@ -446,6 +503,7 @@ def gastos_editar(gasto_id):
         categorias=_categorias_gasto(),
         proveedores=_proveedores(),
         hoy=date.today().isoformat(),
+        **_datos_origen(gasto, cerrada),
     )
 
 
@@ -461,8 +519,17 @@ def gastos_anular(gasto_id):
     nuevo_estado = 0 if gasto["activo"] else 1
     db.execute("UPDATE gastos SET activo = ?, actualizado_en = ? WHERE id = ?",
                (nuevo_estado, ahora(), gasto_id))
+    # 1.1.23: la plata vuelve a la caja de donde salió (o vuelve a salir, si se reactiva)
+    from .gastos_caja import sincronizar
+    aviso = sincronizar(db, gasto_id)
     db.commit()
     registrar("gasto_reactivado" if nuevo_estado else "gasto_anulado",
               "gastos", gasto_id)
-    flash("Gasto reactivado." if nuevo_estado else "Gasto anulado.", "ok")
+    efectivo = gasto["forma_pago"] == "efectivo" and gasto["origen"] in ("caja_menor", "pos")
+    if nuevo_estado:
+        flash("Gasto reactivado." + (" La plata volvió a salir de la caja." if efectivo else ""), "ok")
+    else:
+        flash("Gasto anulado." + (" La plata volvió a la caja de donde salió." if efectivo and not aviso else ""), "ok")
+    if aviso:
+        flash(aviso, "error")
     return redirect(url_for("contabilidad.gastos_lista"))

@@ -31,6 +31,13 @@ TIPOS = {
 ENTRAN = ("aporte", "cierre_pos", "de_banco")
 SALEN = ("retiro", "apertura_pos", "gasto", "pago_proveedor", "a_banco")
 
+# Versión 1.1.23: el «Gasto pagado» de un gasto ANULADO ya no resta (si se reactiva, vuelve
+# a restar). Así, anular un gasto devuelve la plata a la caja menor sin borrar el renglón.
+# (gasto_id dice de qué gasto es el movimiento; ver app/gastos_caja.py)
+CUENTA = ("(m.gasto_id IS NULL OR m.tipo <> 'gasto' "
+          "OR EXISTS (SELECT 1 FROM gastos gs WHERE gs.id = m.gasto_id AND gs.activo = 1))")
+
+
 def saldo_actual(db=None):
     """Devuelve el saldo actual de la caja menor."""
     db = db or get_db()
@@ -38,7 +45,7 @@ def saldo_actual(db=None):
         "SELECT "
         f"COALESCE(SUM(CASE WHEN tipo IN {ENTRAN} THEN monto ELSE 0 END), 0) AS entradas, "
         f"COALESCE(SUM(CASE WHEN tipo IN {SALEN} THEN monto ELSE 0 END), 0) AS salidas "
-        "FROM caja_menor_movimientos"
+        f"FROM caja_menor_movimientos m WHERE {CUENTA}"
     ).fetchone()
     return float(fila["entradas"] or 0) - float(fila["salidas"] or 0)
 
@@ -65,14 +72,15 @@ def registrar_movimiento(db, tipo, monto, motivo=None, caja_id=None, gasto_id=No
 def index():
     db = get_db()
     saldo = saldo_actual(db)
+    # (1.1.23: «anulado» = el movimiento es de un gasto que se anuló: ya no resta)
     movimientos = db.execute(
-        "SELECT * FROM caja_menor_movimientos ORDER BY id DESC LIMIT 200"
+        f"SELECT m.*, NOT {CUENTA} AS anulado FROM caja_menor_movimientos m ORDER BY m.id DESC LIMIT 200"
     ).fetchall()
 
-    # Totales por tipo (para mostrar resumen)
+    # Totales por tipo (para mostrar resumen; sin los gastos anulados)
     resumen = db.execute(
         "SELECT tipo, COUNT(*) AS n, COALESCE(SUM(monto), 0) AS total "
-        "FROM caja_menor_movimientos GROUP BY tipo"
+        f"FROM caja_menor_movimientos m WHERE {CUENTA} GROUP BY tipo"
     ).fetchall()
 
     return render_template("caja_menor/index.html",

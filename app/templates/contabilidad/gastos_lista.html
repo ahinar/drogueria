@@ -40,6 +40,7 @@
       <th>Categoría</th>
       <th>Descripción</th>
       <th>Forma de pago</th>
+      <th>De dónde salió</th>
       <th>Comprobante</th>
       <th>Proveedor</th>
       <th>Usuario</th>
@@ -54,7 +55,8 @@
       <td><small>{{ f['fecha'] }}</small></td>
       <td>{{ f['categoria_nombre'] or '—' }}</td>
       <td>{{ f['descripcion'] }}</td>
-      <td>{{ f['forma_pago']|capitalize }}</td>
+      <td>{{ formas_pago.nombre(f['forma_pago']) }}</td>
+      <td>{{ texto_origen(f, f['caja_numero']) }}</td>
       <td>{{ f['comprobante'] or '—' }}</td>
       <td>{{ f['proveedor_nombre'] or '—' }}</td>
       <td>{{ f['usuario_nombre'] or '—' }}</td>
@@ -69,7 +71,7 @@
       </td>
     </tr>
     {% else %}
-    <tr><td colspan="10">No hay gastos con esos filtros.</td></tr>
+    <tr><td colspan="11">No hay gastos con esos filtros.</td></tr>
     {% endfor %}
   </tbody>
 </table>

@@ -380,9 +380,10 @@ def api_gasto():
     if origen == "pos" and forma_pago == "efectivo":
         db.execute(
             "INSERT INTO caja_movimientos (caja_id, fecha, tipo, forma_pago, monto, motivo, "
-            "usuario_id, usuario_nombre, creado_en, origen) VALUES (?,?,?,?,?,?,?,?,?, 'gasto')",
+            "usuario_id, usuario_nombre, creado_en, origen, gasto_id) VALUES (?,?,?,?,?,?,?,?,?, 'gasto', ?)",
             (caja["id"], ahora(), "salida", "efectivo", monto,
-             f"Gasto: {descripcion}", g.user["id"], g.user["nombre"], ahora()),
+             f"Gasto: {descripcion}", g.user["id"], g.user["nombre"], ahora(),
+             gasto_id),          # 1.1.23: de qué gasto es (para arreglar la caja si se edita o anula)
         )
     # Salida de la caja menor
     elif origen == "caja_menor":

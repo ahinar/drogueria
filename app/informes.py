@@ -63,6 +63,59 @@ def _otros_ingresos(db, ini, fin):
             "por_categoria": por_cat}
 
 
+def _por_forma_de_pago(db, ini, fin, filtro=""):
+    """Ventas por forma de pago, REPARTIENDO EL PAGO MIXTO (versión 1.1.23, pedido de Fernando).
+
+    Antes, una venta de $50.000 pagada con $30.000 por Nequi y $20.000 en efectivo salía
+    entera en una fila «Mixto». Ahora cada parte se suma a su forma: $30.000 a Nequi y
+    $20.000 a Efectivo. Las partes están en la tabla venta_pagos (una fila por forma).
+
+    Si el reporte está filtrado (solo productos o solo venta libre), cada parte se reparte
+    en la MISMA proporción: si Nequi pagó el 60 % de la venta, se le da el 60 % de lo filtrado.
+
+    Devuelve [{nombre, n, total, mixto}], de mayor a menor. «mixto» = cuánto de ese total vino
+    de pagos mixtos (para mostrarlo debajo). «n» = en cuántas ventas se usó esa forma.
+    """
+    filas = {}
+
+    def sumar(clave, n, total, mixto=0.0):
+        f = filas.setdefault(clave, {"clave": clave, "n": 0, "total": 0.0, "mixto": 0.0})
+        f["n"] += n
+        f["total"] += total or 0
+        f["mixto"] += mixto or 0
+
+    # 1) Las ventas pagadas con UNA sola forma (efectivo, Nequi, tarjeta, fiado...)
+    for f in db.execute("SELECT v.forma_pago AS clave, COUNT(DISTINCT v.id) AS n, SUM(vl.total) AS total "
+                        + _DESDE_LINEAS + filtro + " AND v.forma_pago <> 'mixto' GROUP BY v.forma_pago",
+                        (ini, fin)):
+        sumar(f["clave"], f["n"], f["total"])
+
+    # 2) Las MIXTAS: cada parte, en proporción a lo que pagó de la venta
+    #    lt = cuánto suma cada venta mixta (con el filtro)  ·  pt = cuánto suman sus partes
+    for f in db.execute(
+            "SELECT vp.forma_pago AS clave, COUNT(DISTINCT lt.id) AS n, "
+            "       SUM(lt.total * vp.monto / pt.suma) AS total "
+            "FROM (SELECT v.id, SUM(vl.total) AS total " + _DESDE_LINEAS + filtro +
+            "      AND v.forma_pago = 'mixto' GROUP BY v.id) lt "
+            "JOIN venta_pagos vp ON vp.venta_id = lt.id "
+            "JOIN (SELECT venta_id, SUM(monto) AS suma FROM venta_pagos GROUP BY venta_id HAVING SUM(monto) > 0) pt "
+            "     ON pt.venta_id = lt.id "
+            "GROUP BY vp.forma_pago", (ini, fin)):
+        sumar(f["clave"], f["n"], f["total"], f["total"])
+
+    # 3) Mixtas SIN el detalle de las partes (no debería pasar): se dejan en «Mixto»
+    f = db.execute("SELECT COUNT(DISTINCT v.id) AS n, SUM(vl.total) AS total " + _DESDE_LINEAS + filtro +
+                   " AND v.forma_pago = 'mixto' AND NOT EXISTS (SELECT 1 FROM venta_pagos vp "
+                   "WHERE vp.venta_id = v.id AND vp.monto > 0)", (ini, fin)).fetchone()
+    if f["n"]:
+        sumar("mixto", f["n"], f["total"])
+
+    lista = sorted(filas.values(), key=lambda x: -x["total"])
+    for x in lista:
+        x["nombre"] = fp.nombre(x["clave"]) if x["clave"] != "mixto" else "Mixto (sin detalle)"
+    return lista
+
+
 def ventas(desde, hasta, anterior_desde, anterior_hasta, tipo="todo"):
     """R1: totales (y los del período anterior), por día, forma de pago, vendedor y hora.
 
@@ -109,9 +162,7 @@ def ventas(desde, hasta, anterior_desde, anterior_hasta, tipo="todo"):
             f"SELECT {columna} AS nombre, COUNT(DISTINCT v.id) AS n, SUM(vl.total) AS total "
             + _DESDE_LINEAS + filtro + f" GROUP BY {columna} ORDER BY total DESC", (ini, fin))]
 
-    por_pago = agrupar("v.forma_pago")
-    for f in por_pago:
-        f["nombre"] = fp.nombre(f["nombre"])
+    por_pago = _por_forma_de_pago(db, ini, fin, filtro)
     por_vendedor = agrupar("COALESCE(v.usuario_nombre, '—')")
 
     # Por hora del día: ¿a qué horas se vende más? (sirve para turnos)
