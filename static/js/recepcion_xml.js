@@ -8,6 +8,13 @@
  *   - la fila pasa a verde.
  * «cambiar» permite escoger otro en una fila que ya estaba emparejada.
  * «Omitir» deja la fila gris (no pasa a la recepción).
+ *
+ * Versión 1.1.25:
+ *   - «¿Es alguno de estos?»: botones con los productos más parecidos (los arma el
+ *     servidor, app/factura_ficha.sugerir). Tocar uno = escogerlo.
+ *   - «➕ No existe: crear este producto»: abre la ventana #modal-crear YA LLENA con lo
+ *     que se entendió de la factura (data-ficha) y, al guardar, el producto nuevo queda
+ *     escogido en la línea, en la presentación en que llegó (ej. Caja x 30).
  */
 (function () {
   'use strict';
@@ -29,13 +36,14 @@
     });
   }
 
-  function escoger(fila, p) {
+  function escoger(fila, p, presentacionId) {
     fila.querySelector('.imp-producto').value = p.id;
     texto(fila.querySelector('.imp-nombre'), p.codigo + ' · ' + p.nombre + ' ' + (p.concentracion || ''));
     fila.querySelector('.imp-escogido').hidden = false;
     fila.querySelector('.imp-buscar').hidden = true;
     fila.querySelector('.imp-resultados').innerHTML = '';
     pintarPresentaciones(fila, p.presentaciones);
+    if (presentacionId !== undefined) fila.querySelector('.imp-pres').value = presentacionId;
     fila.classList.remove('falta');
     fila.classList.add('lista');
   }
@@ -79,5 +87,87 @@
       fila.classList.toggle('omitida', e.target.checked);
     });
     if (fila.querySelector('.imp-omitir').checked) fila.classList.add('omitida');
+    // 1.1.25: sugerencias (los datos del producto vienen en data-producto, en JSON)
+    fila.querySelectorAll('.imp-sugerido').forEach((b) => {
+      b.addEventListener('click', () => escoger(fila, JSON.parse(b.dataset.producto)));
+    });
+    const crear = fila.querySelector('.imp-crear');
+    if (crear) crear.addEventListener('click', () => abrirCrear(fila, crear));
   });
+
+  // ---------------- 1.1.25: VENTANA «CREAR PRODUCTO DESDE LA FACTURA» ----------------
+  const modal = document.getElementById('modal-crear');
+  const $ = (id) => document.getElementById(id);
+  const pesos = (n) => '$' + Math.round(n).toLocaleString('es-CO');
+  let filaCrear = null;
+  let costo = 0;
+
+  // Lo que dice al lado del precio cambia si se compra en caja o por unidad
+  function pintarTrae() {
+    const trae = parseFloat($('mc-trae').value) || 1;
+    $('mc-campo-suelto').hidden = trae <= 1;
+    texto($('mc-que'), trae > 1 ? ($('mc-presentacion').value || 'la caja') : 'cada unidad');
+    texto($('mc-costo'), costo ? 'Costo en la factura: ' + pesos(costo) + ' sin IVA' : '');
+  }
+
+  function abrirCrear(fila, boton) {
+    const f = JSON.parse(boton.dataset.ficha);
+    filaCrear = fila;
+    costo = f.costo || 0;
+    texto($('mc-desc'), boton.dataset.descripcion);
+    $('mc-nombre').value = f.nombre || '';
+    $('mc-concentracion').value = f.concentracion || '';
+    $('mc-forma').value = f.forma_id || '';
+    $('mc-lab').value = f.laboratorio_id || '';
+    $('mc-trae').value = f.trae || 1;
+    $('mc-presentacion').value = f.presentacion || '';
+    $('mc-suelto').checked = (f.trae || 1) > 1;
+    $('mc-precio').value = '';
+    $('mc-iva').value = String(f.iva || 0);
+    $('mc-barras').value = f.codigo_barras || '';
+    $('mc-registro').value = f.registro || '';
+    $('mc-vence').checked = !!f.maneja_vencimiento;
+    $('mc-error').hidden = true;
+    pintarTrae();
+    modal.hidden = false;
+    $('mc-precio').focus();
+  }
+
+  if (modal) {
+    $('mc-trae').addEventListener('input', () => {
+      const trae = parseFloat($('mc-trae').value) || 1;
+      if (trae > 1 && !$('mc-presentacion').value) $('mc-presentacion').value = 'Caja x ' + trae;
+      pintarTrae();
+    });
+    $('mc-presentacion').addEventListener('input', pintarTrae);
+    $('mc-cancelar').addEventListener('click', () => { modal.hidden = true; });
+    $('mc-guardar').addEventListener('click', async () => {
+      const datos = new FormData();
+      datos.append('_csrf', form.querySelector('input[name="_csrf"]').value);
+      [['nombre', 'mc-nombre'], ['concentracion', 'mc-concentracion'], ['forma_id', 'mc-forma'],
+       ['laboratorio_id', 'mc-lab'], ['trae', 'mc-trae'], ['presentacion', 'mc-presentacion'],
+       ['precio_venta', 'mc-precio'], ['iva', 'mc-iva'], ['codigo_barras', 'mc-barras'],
+       ['registro', 'mc-registro']].forEach(([campo, id]) => datos.append(campo, $(id).value));
+      if ($('mc-suelto').checked) datos.append('vende_suelto', '1');
+      if ($('mc-vence').checked) datos.append('maneja_vencimiento', '1');
+      datos.append('costo', costo);
+      $('mc-guardar').disabled = true;
+      try {
+        const r = await fetch(modal.dataset.url, { method: 'POST', body: datos });
+        const j = await r.json();
+        if (!j.ok) {
+          texto($('mc-error'), j.error || 'No se pudo crear el producto.');
+          $('mc-error').hidden = false;
+          return;
+        }
+        escoger(filaCrear, j.producto, j.presentacion_id);
+        modal.hidden = true;
+      } catch (e) {
+        texto($('mc-error'), 'No se pudo hablar con el programa: ' + e);
+        $('mc-error').hidden = false;
+      } finally {
+        $('mc-guardar').disabled = false;
+      }
+    });
+  }
 })();

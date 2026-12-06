@@ -3468,3 +3468,15 @@ table.compacta td > p:not(:first-child)::before { content: " · "; }
 .importar-xml .imp-resultado:hover { background: #e8f2fb !important; }
 .importar-xml .imp-pres { min-width: 130px; }
 .importar-xml .imp-resultados:empty { display: none; }
+/* 1.1.25: sugerencias y ventana «Crear producto desde la factura» */
+#modal-crear[hidden] { display: none !important; }
+#modal-crear .modal-caja.imp-modal { max-width: 760px; }
+.imp-modal-grid { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem 1rem; }
+.imp-modal-grid .ancho { grid-column: 1 / -1; }
+.imp-modal-grid label { display: flex; flex-direction: column; gap: .2rem; }
+.imp-modal-grid label.switch-linea { flex-direction: row; align-items: center; }
+.modal-botones { display: flex; justify-content: flex-end; gap: .6rem; margin-top: 1rem; }
+.imp-sugerencias { display: flex; flex-direction: column; gap: 2px; margin-bottom: .35rem; }
+.importar-xml .imp-sugerido { border-color: #8fc79a !important; }
+.importar-xml .imp-crear { margin-top: .3rem; display: inline-block; }
+@media (max-width: 700px) { .imp-modal-grid { grid-template-columns: 1fr; } }

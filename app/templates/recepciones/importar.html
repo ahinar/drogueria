@@ -84,8 +84,20 @@
           <button type="button" class="enlace-boton imp-cambiar">cambiar</button>
         </div>
         <div class="imp-buscar" {% if ln.producto %}hidden{% endif %}>
+          {# 1.1.25: los más parecidos (se toca el correcto; nunca se escoge solo) #}
+          {% if ln.sugerencias %}
+          <div class="imp-sugerencias"><small class="suave">¿Es alguno de estos?</small>
+            {% for s in ln.sugerencias %}
+            <button type="button" class="imp-resultado imp-sugerido" data-producto="{{ s|tojson|forceescape }}">{{ s.codigo }} · {{ s.nombre }} {{ s.concentracion }}{% if s.laboratorio %} — {{ s.laboratorio }}{% endif %}</button>
+            {% endfor %}
+          </div>
+          {% endif %}
           <input type="text" class="imp-buscar-texto" placeholder="Escriba o escanee para buscar…" autocomplete="off">
           <div class="imp-resultados"></div>
+          {% if ln.ficha %}
+          <button type="button" class="enlace-boton imp-crear" data-ficha="{{ ln.ficha|tojson|forceescape }}"
+                  data-descripcion="{{ ln.descripcion }}">➕ No existe: crear este producto</button>
+          {% endif %}
         </div>
       </td>
       <td><select name="presentacion_{{ ln.n }}" class="imp-pres">
@@ -108,6 +120,39 @@
   <p><button type="submit" class="boton">Pasar a la recepción →</button>
      <span class="suave">Se abre la recepción con todo esto para revisarla con la caja en la mano y confirmarla.</span></p>
 </form>
+
+{# ---------- 1.1.25: ventana «Crear producto» ya llena con lo que trae la factura ----------
+   La llena static/js/recepcion_xml.js con la «ficha» de la línea (app/factura_ficha.adivinar).
+   Nada se guarda hasta tocar «Crear producto». #}
+<div class="modal-fondo" id="modal-crear" hidden data-url="{{ url_for('recepciones.importar_crear_producto') }}">
+  <div class="modal-caja imp-modal" role="dialog" aria-labelledby="mc-titulo">
+    <h2 id="mc-titulo">➕ Crear producto desde la factura</h2>
+    <p class="suave">En la factura: <strong id="mc-desc"></strong><br>Revise y corrija lo que el programa entendió.</p>
+    <div class="imp-modal-grid">
+      <label class="ancho">Nombre * <input type="text" id="mc-nombre"></label>
+      <label>Concentración <input type="text" id="mc-concentracion" placeholder="Ej: 75 mg"></label>
+      <label>Forma farmacéutica
+        <select id="mc-forma"><option value="">—</option>{% for x in formas %}<option value="{{ x['id'] }}">{{ x['nombre'] }}</option>{% endfor %}</select></label>
+      <label>Laboratorio / marca
+        <select id="mc-lab"><option value="">— Sin laboratorio —</option>{% for x in laboratorios %}<option value="{{ x['id'] }}">{{ x['nombre'] }}</option>{% endfor %}</select></label>
+      <label>¿Cuántas unidades trae lo que se compra? <input type="number" id="mc-trae" min="1" step="1">
+        <small class="suave">Ej. Caja x 30 cápsulas = 30. Un tubo, un frasco = 1.</small></label>
+      <label>Nombre de esa presentación <input type="text" id="mc-presentacion" placeholder="Caja x 30"></label>
+      <label class="switch-linea" id="mc-campo-suelto"><input type="checkbox" id="mc-suelto"> <span>¿Se vende también suelto (por unidad)?</span></label>
+      <label>Precio de venta de <span id="mc-que">esa presentación</span> * <input type="text" inputmode="decimal" id="mc-precio" placeholder="Ej: 32.000">
+        <small class="suave" id="mc-costo"></small></label>
+      <label>IVA <select id="mc-iva"><option value="0">Excluido (0 %)</option><option value="5">5 %</option><option value="19">19 %</option></select></label>
+      <label>Código de barras <input type="text" id="mc-barras" inputmode="numeric"></label>
+      <label>Registro sanitario <input type="text" id="mc-registro"></label>
+      <label class="switch-linea"><input type="checkbox" id="mc-vence"> <span>Maneja lote y vencimiento</span></label>
+    </div>
+    <p class="aviso error" id="mc-error" hidden></p>
+    <div class="modal-botones">
+      <button type="button" class="boton secundario" id="mc-cancelar">Cancelar</button>
+      <button type="button" class="boton" id="mc-guardar">Crear producto</button>
+    </div>
+  </div>
+</div>
 {% endif %}
 {% endblock %}
 

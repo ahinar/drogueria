@@ -22,7 +22,7 @@ import json
 
 from flask import flash, g, redirect, render_template, request, url_for
 
-from . import factura_xml
+from . import factura_ficha, factura_xml
 from . import presentaciones as pres
 from .audit import registrar
 from .auth import login_required
@@ -90,6 +90,11 @@ def emparejar(db, factura, proveedor_id):
             rs_ficha = (ln["producto"]["registro_sanitario"] or "").upper().replace(" ", "")
             rs_fact = (ln["registro"] or "").upper().replace(" ", "")
             ln["rs_distinto"] = bool(rs_ficha and rs_fact and rs_fact not in rs_ficha and rs_ficha not in rs_fact)
+        else:
+            # 1.1.25: los productos MÁS PARECIDOS (para tocar uno) y la ficha para crearlo si no existe
+            ln["sugerencias"] = [dict(s, presentaciones=_presentaciones_simples(s["id"]))
+                                 for s in factura_ficha.sugerir(db, ln["descripcion"])]
+            ln["ficha"] = factura_ficha.adivinar(db, ln)
     return factura
 
 
@@ -103,6 +108,98 @@ def _ya_cargada(db, proveedor_id, numero):
         return fila["numero"]
     fila = db.execute("SELECT id FROM recepciones_espera WHERE factura_numero = ? LIMIT 1", (numero,)).fetchone()
     return "una recepción abierta" if fila else ""
+
+
+def _aprender_barras(db, producto_id, pres_id, barras):
+    """Guarda el código de barras en la caja/sobre escogido (o en el producto, si llega por
+    unidad) cuando no tiene ninguno y nadie más lo usa. Devuelve True si lo guardó. 1.1.25."""
+    from . import codigos_barras as cb
+    if cb.dueno(db, barras, producto_id):              # lo tiene OTRO producto: no se toca
+        return False
+    if pres_id and pres_id != pres.PRINCIPAL:
+        fila = db.execute("SELECT codigo_barras FROM producto_presentaciones WHERE id = ? AND producto_id = ?",
+                          (pres_id, producto_id)).fetchone()
+        if fila is None or fila["codigo_barras"]:
+            return False
+        ya = db.execute("SELECT 1 FROM productos WHERE id = ? AND codigo_barras = ?", (producto_id, barras)).fetchone()
+        if ya:
+            return False
+        db.execute("UPDATE producto_presentaciones SET codigo_barras = ? WHERE id = ?", (barras, pres_id))
+        return True
+    fila = db.execute("SELECT codigo_barras FROM productos WHERE id = ?", (producto_id,)).fetchone()
+    if fila["codigo_barras"] or db.execute("SELECT 1 FROM producto_presentaciones WHERE producto_id = ? "
+                                           "AND codigo_barras = ?", (producto_id, barras)).fetchone():
+        return False
+    db.execute("UPDATE productos SET codigo_barras = ? WHERE id = ?", (barras, producto_id))
+    return True
+
+
+@bp.route("/importar/crear-producto", methods=["POST"])
+@login_required
+def importar_crear_producto():
+    """«➕ Crear este producto» (1.1.25): crea el producto con la ficha que se armó de la
+    descripción de la factura (factura_ficha.adivinar) y que la persona revisó en la ventana.
+
+    Cómo queda (igual que un producto creado en la recepción, ver api_crear_producto):
+      - Se cuenta en «Unidad» (la cápsula, el tubo).
+      - Si se compra en caja (trae > 1): la «Caja x 30» queda como presentación, con el
+        CÓDIGO DE BARRAS de la factura (es el de la caja) y el precio de la caja.
+      - Si trae 1: el código de barras queda en el producto.
+    Devuelve el producto y en qué presentación llega, para ponerlo en la línea.
+    """
+    from flask import jsonify
+    from . import codigos_barras as cb
+    from .importador import _num, _unidad_id
+    from .productos import _id_unidad_basica, _siguiente_codigo
+    from .recepciones_productos import _producto_duplicado
+    db = get_db()
+    f = request.form
+    nombre = " ".join((f.get("nombre") or "").split()).upper()
+    if not nombre:
+        return jsonify({"ok": False, "error": "El nombre es obligatorio."}), 400
+    concentracion = (f.get("concentracion") or "").strip() or None
+    lab = int(f["laboratorio_id"]) if (f.get("laboratorio_id") or "").isdigit() else None
+    forma = int(f["forma_id"]) if (f.get("forma_id") or "").isdigit() else None
+    trae = _num(f.get("trae") or "1", 1.0) or 1.0
+    precio = _num(f.get("precio_venta") or "", 0.0)
+    if precio <= 0:
+        return jsonify({"ok": False, "error": "Escriba el precio de venta (no puede quedar en $0)."}), 400
+    barras = (f.get("codigo_barras") or "").strip() or None
+    ocupado = cb.dueno(db, barras)
+    if ocupado:
+        return jsonify({"ok": False, "error": cb.texto(ocupado) + " ¿Es ese mismo producto? Escójalo en vez de crearlo."}), 400
+    dup = _producto_duplicado(nombre, lab, concentracion)
+    if dup:
+        return jsonify({"ok": False, "error": f"Ya existe: {dup['codigo']} — {dup['nombre']}. Escójalo en el buscador."}), 409
+    iva = int(f.get("iva") or 0)
+    basica = _id_unidad_basica()
+    if basica is None:
+        return jsonify({"ok": False, "error": "No existe la unidad «Unidad» en Unidades de medida."}), 400
+    vende_suelto = 1 if (trae <= 1 or f.get("vende_suelto")) else 0
+    costo = _num(f.get("costo") or "", 0.0)
+    pid = db.execute(
+        "INSERT INTO productos (codigo, nombre, concentracion, laboratorio_id, forma_farmaceutica_id, "
+        "registro_sanitario, precio_venta, unidad_venta_id, maneja_vencimiento, activo, creado_en, "
+        "iva_tipo, iva_tarifa) VALUES (?,?,?,?,?,?,?,?,?,1,?,?,?)",
+        (_siguiente_codigo(), nombre, concentracion, lab, forma, (f.get("registro") or "").strip() or None,
+         round(precio / trae, 2), basica, 1 if f.get("maneja_vencimiento") else 0, ahora(),
+         "gravado" if iva else "excluido", iva)).lastrowid
+    db.execute("UPDATE productos SET vende_suelto = ?, precio_compra = ? WHERE id = ?",
+               (vende_suelto, round(costo / trae, 4), pid))
+    pres_id = pres.PRINCIPAL
+    if trae > 1:
+        uid = _unidad_id(db, (f.get("presentacion") or "").strip() or f"Caja x {trae:g}", {})
+        pres_id = db.execute("INSERT INTO producto_presentaciones (producto_id, unidad_id, factor, precio_venta, "
+                             "codigo_barras, creado_en) VALUES (?,?,?,?,?,?)",
+                             (pid, uid, trae, precio, barras, ahora())).lastrowid
+        db.execute("UPDATE productos SET venta_defecto_unidad_id = ? WHERE id = ?", (uid, pid))
+    else:
+        db.execute("UPDATE productos SET codigo_barras = ? WHERE id = ?", (barras, pid))
+    db.commit()
+    registrar("producto_creado_rapido", "productos", pid, f"nombre={nombre} (desde factura electrónica)")
+    p = db.execute("SELECT id, codigo, nombre, concentracion FROM productos WHERE id = ?", (pid,)).fetchone()
+    return jsonify({"ok": True, "producto": dict(p) | {"presentaciones": _presentaciones_simples(pid)},
+                    "presentacion_id": pres_id})
 
 
 @bp.route("/importar", methods=["GET", "POST"])
@@ -126,10 +223,20 @@ def importar():
     return render_template("recepciones/importar.html", factura=factura, proveedor=prov,
                            proveedores=_proveedores(),
                            ya_cargada=_ya_cargada(db, prov["id"] if prov else None, factura["numero"]),
-                           factura_json=json.dumps({k: v for k, v in factura.items() if k != "lineas"} |
-                                                   {"lineas": [{k: v for k, v in ln.items()
-                                                                if k not in ("producto", "presentaciones")}
-                                                               for ln in factura["lineas"]]}))
+                           factura_json=_json_factura(factura), **_listas())
+
+
+def _json_factura(factura):
+    """Lo que viaja escondido en la página para el paso 3 (sin lo que se calcula de nuevo)."""
+    quitar = ("producto", "presentaciones", "sugerencias", "ficha")
+    return json.dumps({k: v for k, v in factura.items() if k != "lineas"} |
+                      {"lineas": [{k: v for k, v in ln.items() if k not in quitar} for ln in factura["lineas"]]})
+
+
+def _listas():
+    """Las listas de la ventana «Crear producto» (1.1.25)."""
+    from .recepciones import _catalogo, _laboratorios
+    return {"formas": _catalogo("forma_farmaceutica"), "laboratorios": _laboratorios()}
 
 
 @bp.route("/importar/pasar", methods=["POST"])
@@ -165,7 +272,7 @@ def importar_pasar():
 
     # ---- Las líneas ----
     campos = MultiDict()
-    faltan, sin_lote, omitidas = [], [], 0
+    faltan, sin_lote, omitidas, aprendidos = [], [], 0, 0
     for ln in factura["lineas"]:
         n = ln["n"]
         if f.get(f"omitir_{n}"):
@@ -187,6 +294,11 @@ def importar_pasar():
                        "presentacion_id = excluded.presentacion_id, descripcion = excluded.descripcion, "
                        "usuario_nombre = excluded.usuario_nombre, actualizado_en = excluded.creado_en",
                        (proveedor_id, clave, ln["descripcion"], producto["id"], pres_id, g.user["nombre"], ahora()))
+        # 1.1.25: APRENDER el código de barras de la factura, si el producto (o la caja escogida)
+        # no lo tiene y ningún otro producto lo usa. Así se reconoce solo con CUALQUIER proveedor
+        # (y sirve para escanear en el POS).
+        if ln.get("codigo_barras") and _aprender_barras(db, producto["id"], pres_id, ln["codigo_barras"]):
+            aprendidos += 1
         if producto["maneja_vencimiento"] and not (ln["lote"] and ln["vence"]):
             sin_lote.append(producto["nombre"])
         iva = min(IVAS, key=lambda t: abs(t - (ln["iva"] or 0)))      # 19,00 → 19 (la más cercana)
@@ -212,7 +324,8 @@ def importar_pasar():
         return render_template("recepciones/importar.html", factura=factura_viva,
                                proveedor=db.execute("SELECT id, nit, razon_social FROM proveedores WHERE id = ?",
                                                     (proveedor_id,)).fetchone(),
-                               proveedores=_proveedores(), ya_cargada="", factura_json=f.get("factura_json"))
+                               proveedores=_proveedores(), ya_cargada="", factura_json=f.get("factura_json"),
+                               **_listas())
 
     # ---- Datos generales de la recepción ----
     notas = " ".join(factura.get("notas") or [])
@@ -230,6 +343,8 @@ def importar_pasar():
               f"factura={factura.get('numero')} proveedor={proveedor_id} lineas={n} omitidas={omitidas}")
     flash(f"Factura {factura.get('numero')} cargada: {n} línea(s). Revise cada una con la caja en la mano "
           "y luego «Confirmar recepción».", "ok")
+    if aprendidos:
+        flash(f"Se guardó el código de barras de la factura en {aprendidos} producto(s) que no lo tenían.", "ok")
     if sin_lote:
         flash(f"Les falta lote o vencimiento (la factura no lo traía): {', '.join(sin_lote[:8])}"
               + ("…" if len(sin_lote) > 8 else ""), "error")

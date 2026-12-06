@@ -517,6 +517,20 @@ Notas:
 | 1.1.22 | 2026-11-30 | ARREGLO: al pagar una factura (Cuentas por pagar y recepción de contado) no salían las cuentas nuevas de Configuración → Formas de pago (ej. «Caja Social») y sí salían las ocultas |
 | 1.1.23 | 2026-12-01 | GASTOS EN EFECTIVO: «¿De dónde salió la plata?» (caja menor, caja del POS abierta o ninguna) en Gastos → Nuevo gasto; al editar o anular, la caja se arregla sola. REPORTE DE VENTAS: el pago mixto se reparte en cada forma de pago |
 | 1.1.24 | 2026-12-06 | CARGAR LA FACTURA ELECTRÓNICA (XML o .zip del correo) en Recepciones: lee proveedor, número, fecha, vencimiento del pago y cada producto (cantidad, costo sin IVA, IVA; y si la factura los trae: código de barras, lote, vencimiento y registro sanitario). Empareja solo por código de barras o por lo RECORDADO del proveedor; lo demás se escoge a mano una vez. Pasa todo a una recepción abierta para revisar con la caja en la mano |
+| 1.1.25 | 2026-12-06 | FACTURA ELECTRÓNICA, MEJORAS: «¿Es alguno de estos?» (los productos más parecidos, sin confundir concentraciones); «➕ No existe: crear este producto» con la ficha ya llena desde la descripción (nombre, concentración, forma, laboratorio, caja x N, código de barras, registro, IVA); y el código de barras de la factura se guarda en el producto al emparejarlo |
+
+### Versión 1.1.25 — sugerir, crear y aprender en la factura electrónica (2026-12-06)
+- **`app/factura_ficha.py`** (nuevo): `sugerir(db, descripcion)` → hasta 3 productos parecidos por palabras
+  (sin tildes, «capsula»≈«capsulas»), candidatos por las 2 primeras palabras de letras; −0,5 si los números no
+  coinciden (75 vs 150 mg); umbral 0,3. `adivinar(db, linea)` → nombre, concentración (no la que va después de
+  una «x», que es el contenido), trae («Caja x30», «x 10 sobres», «X12U»), forma y laboratorio SOLO de los
+  catálogos, barras, registro, IVA y si maneja vencimiento.
+- **`recepciones_xml`**: `emparejar` agrega `sugerencias` y `ficha` a las líneas sin producto; ruta nueva
+  `importar_crear_producto` (cuenta en Unidad; si trae > 1 la «Caja x N» queda como presentación con el código
+  de barras y el precio de la caja, y por defecto se vende así); `_aprender_barras` al pasar: guarda el código
+  de barras en la presentación escogida o en el producto si no lo tienen y nadie más lo usa.
+- Ventana `#modal-crear` en `recepciones/importar.html`; lógica en `static/js/recepcion_xml.js`.
+- Pruebas: `tests/test_version_1125.py`.
 
 ### Versión 1.1.24 — cargar la factura electrónica en la recepción (2026-12-06)
 - **`app/factura_xml.py`** (nuevo): `leer(bytes, nombre)` acepta el AttachedDocument de la DIAN (la factura
