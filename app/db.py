@@ -1580,6 +1580,25 @@ MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_caja_mov_gasto ON caja_movimientos (gasto_id);
         CREATE INDEX IF NOT EXISTS idx_caja_menor_gasto ON caja_menor_movimientos (gasto_id);
     """),
+    # Versión 1.1.24 — CARGAR LA FACTURA ELECTRÓNICA en la recepción (app/recepciones_xml.py).
+    # El programa RECUERDA qué producto de la droguería es cada código del proveedor
+    # (ej. el «151680» de Surtilider = JABÓN ...), para emparejarlo solo la próxima vez.
+    #   codigo = el código del proveedor, o «barras:770...» si la factura solo trae el de barras
+    #   presentacion_id = en qué llega (0 = la unidad principal; si no, producto_presentaciones.id)
+    (46, """
+        CREATE TABLE IF NOT EXISTS proveedor_productos (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            proveedor_id INTEGER NOT NULL REFERENCES proveedores(id),
+            codigo TEXT NOT NULL,
+            descripcion TEXT,
+            producto_id INTEGER NOT NULL REFERENCES productos(id),
+            presentacion_id INTEGER NOT NULL DEFAULT 0,
+            usuario_nombre TEXT,
+            creado_en TEXT NOT NULL,
+            actualizado_en TEXT,
+            UNIQUE (proveedor_id, codigo)
+        );
+    """),
 ]
 
 

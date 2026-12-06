@@ -1,0 +1,116 @@
+{% extends "base.html" %}
+{# CARGAR LA FACTURA ELECTRÓNICA (versión 1.1.24). Ver app/recepciones_xml.py.
+   Sin «factura»: el paso 1 (escoger el archivo). Con «factura»: el paso 2 (revisar y emparejar). #}
+{% block titulo %}Cargar factura electrónica{% endblock %}
+{% block contenido %}
+<h1><span class="ico-emoji">📥</span> Cargar factura electrónica</h1>
+<div class="rece-acciones">
+  <a class="boton secundario" href="{{ url_for('recepciones.lista') }}">← Recepciones</a>
+</div>
+
+{% if not factura %}
+{# ---------------- PASO 1: escoger el archivo ---------------- #}
+<form method="post" enctype="multipart/form-data" class="formulario importar-xml">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <p>La factura electrónica llega al correo como un <strong>.zip</strong> con un PDF y un <strong>XML</strong>.
+     Escoja el .zip o el .xml (el PDF no sirve: solo el XML trae los datos ordenados).</p>
+  <label>Archivo de la factura
+    <input type="file" name="archivo" accept=".xml,.zip,application/xml,text/xml,application/zip" required>
+  </label>
+  <p><button type="submit" class="boton">Leer factura →</button></p>
+  <p class="suave">Nada entra al inventario todavía: después de revisar, la factura se pasa a una recepción
+     abierta para verificarla con la caja en la mano y confirmarla como siempre.</p>
+</form>
+
+{% else %}
+{# ---------------- PASO 2: revisar y emparejar ---------------- #}
+<form method="post" action="{{ url_for('recepciones.importar_pasar') }}" class="formulario importar-xml"
+      id="form-importar" data-url-buscar="{{ url_for('recepciones.api_buscar_productos') }}">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <input type="hidden" name="factura_json" value="{{ factura_json }}">
+
+  <div class="rece-info">
+    <div class="rece-info-campo"><span class="rece-label">Factura</span><strong>{{ factura.numero }}</strong>
+      <small class="suave">del {{ factura.fecha }}</small></div>
+    <div class="rece-info-campo"><span class="rece-label">Proveedor (en la factura)</span>
+      <strong>{{ factura.proveedor_nombre }}</strong><small class="suave">NIT {{ factura.proveedor_nit }}</small></div>
+    <div class="rece-info-campo"><span class="rece-label">Total a pagar</span><strong>{{ factura.total|pesos }}</strong>
+      {% if factura.vence_pago %}<small class="suave">vence {{ factura.vence_pago }}</small>{% endif %}</div>
+    <div class="rece-info-campo"><span class="rece-label">Productos</span><strong>{{ factura.lineas|length }}</strong></div>
+  </div>
+
+  {% if ya_cargada %}
+  <p class="aviso error">⚠️ Esta factura ya se cargó antes ({{ ya_cargada }}). Si sigue, quedaría <strong>doble</strong>.</p>
+  {% endif %}
+  {% for n in factura.notas %}<p class="aviso">💰 {{ n }}</p>{% endfor %}
+
+  <label class="importar-proveedor">Proveedor en la droguería *
+    <select name="proveedor_id" required>
+      {% if not proveedor %}<option value="nuevo" selected>➕ Crear «{{ factura.proveedor_nombre }}» (NIT {{ factura.proveedor_nit }})</option>{% endif %}
+      {% for p in proveedores %}
+      <option value="{{ p['id'] }}" {% if proveedor and proveedor['id'] == p['id'] %}selected{% endif %}>{{ p['razon_social'] }} ({{ p['nit'] }})</option>
+      {% endfor %}
+    </select>
+  </label>
+
+  {% set faltan = factura.lineas|selectattr('producto', 'none')|list|length %}
+  <p class="importar-resumen">
+    <span class="tag-ok">{{ factura.lineas|length - faltan }} emparejados</span>
+    {% if faltan %}<span class="tag-error">{{ faltan }} por escoger</span> — búsquelos abajo (en rojo) o márquelos «Omitir». Lo que escoja queda <strong>recordado</strong> para la próxima factura de este proveedor.{% endif %}
+  </p>
+
+  <div class="tabla-recepcion-caja">
+  <table class="tabla importar-tabla no-compactar">
+    <thead><tr>
+      <th>#</th><th>En la factura</th><th>Producto de la droguería</th><th>Llega en</th>
+      <th class="num">Cant.</th><th class="num">Costo (sin IVA)</th><th class="num">IVA</th><th>Lote / Vence</th><th>Omitir</th>
+    </tr></thead>
+    <tbody>
+    {% for ln in factura.lineas %}
+    <tr class="importar-linea {% if not ln.producto %}falta{% elif not (ln.lote and ln.vence) and ln.producto.maneja_vencimiento %}incompleta{% else %}lista{% endif %}"
+        data-n="{{ ln.n }}">
+      <td>{{ ln.n }}</td>
+      <td><strong>{{ ln.descripcion }}</strong><br>
+        <small class="suave">{% if ln.codigo_proveedor %}Cód. proveedor {{ ln.codigo_proveedor }}{% endif %}
+          {% if ln.codigo_barras %}· Barras {{ ln.codigo_barras }}{% endif %}
+          {% if ln.registro %}· RS {{ ln.registro }}{% endif %}</small></td>
+      <td>
+        <input type="hidden" name="producto_{{ ln.n }}" class="imp-producto" value="{{ ln.producto.id if ln.producto else '' }}">
+        <div class="imp-escogido" {% if not ln.producto %}hidden{% endif %}>
+          <span class="imp-nombre">{% if ln.producto %}{{ ln.producto.codigo }} · {{ ln.producto.nombre }} {{ ln.producto.concentracion or '' }}{% endif %}</span>
+          {% if ln.como == 'recordado' %}<small class="tag-ok" title="Ya se había emparejado con este proveedor">recordado</small>
+          {% elif ln.como == 'barras' %}<small class="tag-ok">por código de barras</small>{% endif %}
+          {% if ln.rs_distinto %}<br><small class="tag-error" title="El registro sanitario de la factura no es el de la ficha del producto">⚠ RS distinto al de la ficha</small>{% endif %}
+          <button type="button" class="enlace-boton imp-cambiar">cambiar</button>
+        </div>
+        <div class="imp-buscar" {% if ln.producto %}hidden{% endif %}>
+          <input type="text" class="imp-buscar-texto" placeholder="Escriba o escanee para buscar…" autocomplete="off">
+          <div class="imp-resultados"></div>
+        </div>
+      </td>
+      <td><select name="presentacion_{{ ln.n }}" class="imp-pres">
+        {% for o in ln.presentaciones %}<option value="{{ o.id }}" {% if o.id == ln.presentacion_id %}selected{% endif %}>{{ o.nombre }}{% if o.factor != 1 %} (×{{ '%g' % o.factor }}){% endif %}</option>{% endfor %}
+        {% if not ln.presentaciones %}<option value="0">—</option>{% endif %}
+      </select></td>
+      <td class="num">{{ '%g' % ln.cantidad }}</td>
+      <td class="num">{% if ln.costo %}{{ ln.costo|pesos }}{% else %}<span class="tag-error">gratis / $0</span>{% endif %}</td>
+      <td class="num">{{ '%g' % ln.iva }} %</td>
+      <td>{% if ln.lote %}{{ ln.lote }}{% else %}<span class="suave">— (llenar)</span>{% endif %}<br>
+          <small>{% if ln.vence %}{{ ln.vence }}{% else %}<span class="suave">sin vencimiento</span>{% endif %}</small>
+          {% if ln.relleno %}<br><small class="suave" title="La factura traía «Lote: 0» o un vencimiento de relleno (ej. 2050): se dejó vacío para llenarlo mirando la caja">dato de relleno quitado</small>{% endif %}</td>
+      <td><input type="checkbox" name="omitir_{{ ln.n }}" value="1" class="imp-omitir" {% if ln.omitir %}checked{% endif %} title="No pasar esta línea a la recepción"></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  </div>
+
+  <p><button type="submit" class="boton">Pasar a la recepción →</button>
+     <span class="suave">Se abre la recepción con todo esto para revisarla con la caja en la mano y confirmarla.</span></p>
+</form>
+{% endif %}
+{% endblock %}
+
+{% block scripts_extra %}
+{% if factura %}<script src="{{ url_for('static', filename='js/recepcion_xml.js') }}"></script>{% endif %}
+{% endblock %}

@@ -3448,3 +3448,23 @@ table.compacta td > p:not(:first-child)::before { content: " · "; }
 .gasto-origen-opcion { display: flex; align-items: center; gap: .45rem; margin: .2rem 0; font-weight: normal; }
 .gasto-origen-opcion.deshabilitada { color: #999; }
 .gasto-origen[hidden] { display: none; }
+
+/* 1.1.24: cargar la factura electrónica (recepciones/importar.html) */
+.importar-tabla td { vertical-align: top; }
+.importar-tabla .num { text-align: right; white-space: nowrap; }
+.importar-linea.lista { background: #eef8f0; }
+.importar-linea.incompleta { background: #fff8e1; }
+.importar-linea.falta { background: #fdecea; }
+.importar-linea.omitida { background: #f1f1f1; color: #999; }
+.importar-linea.omitida input:not(.imp-omitir), .importar-linea.omitida select { opacity: .5; }
+.imp-buscar-texto { width: 100%; min-width: 220px; }
+.imp-resultados { display: flex; flex-direction: column; gap: 2px; margin-top: 3px; max-width: 420px; }
+.imp-resultado { text-align: left; background: #fff; border: 1px solid #d6dde3; border-radius: 4px; padding: 3px 6px; cursor: pointer; font-size: .85rem; }
+.imp-resultado:hover { background: #e8f2fb; }
+.importar-resumen { margin: .6rem 0; }
+.importar-proveedor { max-width: 520px; display: block; }
+.formulario.importar-xml { max-width: none; }
+.importar-xml .imp-resultado { color: #1d2a33 !important; background: #fff !important; font-weight: normal; box-shadow: none; }
+.importar-xml .imp-resultado:hover { background: #e8f2fb !important; }
+.importar-xml .imp-pres { min-width: 130px; }
+.importar-xml .imp-resultados:empty { display: none; }

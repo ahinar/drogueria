@@ -892,3 +892,4 @@ def _presentaciones_simples(producto_id):
 # ============================================================
 from . import recepciones_acta, recepciones_productos  # noqa: E402,F401
 from . import recepciones_corregir  # noqa: E402,F401   (1.1.21: «✎ Corregir» una línea ya guardada)
+from . import recepciones_xml  # noqa: E402,F401   (1.1.24: cargar la factura electrónica XML)

@@ -516,6 +516,24 @@ Notas:
 | 1.1.21 | 2026-11-26 | CÓDIGO DE BARRAS «FANTASMA»: el aviso dice qué producto lo tiene (y si está desactivado) con botón «Quitárselo y ponérselo a este»; POS, Recepción y Productos avisan si el código es de un desactivado; la lista busca también códigos de cajas/sobres. BILLETES QUE SE SUMAN al cobrar (+$2.000 … +$100.000, Borrar). «✎ CORREGIR» UNA LÍNEA DE RECEPCIÓN ya guardada (en qué llegó, cantidad, valor): arregla lote, costo, kardex y cuentas por pagar. Aviso «⚠️ ¿Llegó en caja?» al recibir |
 | 1.1.22 | 2026-11-30 | ARREGLO: al pagar una factura (Cuentas por pagar y recepción de contado) no salían las cuentas nuevas de Configuración → Formas de pago (ej. «Caja Social») y sí salían las ocultas |
 | 1.1.23 | 2026-12-01 | GASTOS EN EFECTIVO: «¿De dónde salió la plata?» (caja menor, caja del POS abierta o ninguna) en Gastos → Nuevo gasto; al editar o anular, la caja se arregla sola. REPORTE DE VENTAS: el pago mixto se reparte en cada forma de pago |
+| 1.1.24 | 2026-12-06 | CARGAR LA FACTURA ELECTRÓNICA (XML o .zip del correo) en Recepciones: lee proveedor, número, fecha, vencimiento del pago y cada producto (cantidad, costo sin IVA, IVA; y si la factura los trae: código de barras, lote, vencimiento y registro sanitario). Empareja solo por código de barras o por lo RECORDADO del proveedor; lo demás se escoge a mano una vez. Pasa todo a una recepción abierta para revisar con la caja en la mano |
+
+### Versión 1.1.24 — cargar la factura electrónica en la recepción (2026-12-06)
+- **`app/factura_xml.py`** (nuevo): `leer(bytes, nombre)` acepta el AttachedDocument de la DIAN (la factura
+  viene como texto CDATA adentro), el Invoice solo o el .zip del correo. Por línea: cantidad, costo = valor de la
+  línea sin IVA ÷ cantidad (con descuentos), IVA (Percent), código del proveedor (SellersItemIdentification),
+  código de barras (StandardItemIdentification 010 o AdditionalItemProperty «barras»), registro sanitario, y
+  lote/vencimiento de la nota («Lote: X | … | Fecha de Vencimiento: AAAA-MM-DD») o de ItemInstance.
+  `limpiar_lote_y_vence` quita «Lote: 0» y vencimientos a más de 8 años (relleno). Rechaza DOCTYPE/ENTITY.
+- **`app/recepciones_xml.py`** (nuevo): rutas `recepciones.importar` (subir y revisar) e `importar_pasar`.
+  `emparejar`: 1) `proveedor_productos` (recordado), 2) código de barras de una presentación o del producto.
+  Proveedor por NIT (con o sin DV) o «Crear». Aviso si la factura ya se cargó (recepciones o abiertas).
+  Al pasar: guarda lo emparejado en `proveedor_productos` y arma la recepción ABIERTA con `_guardar_borrador`
+  (crédito con el vencimiento de la factura; notas de pronto pago en observaciones); redirige a
+  `nueva?espera=ID`. Plantilla `recepciones/importar.html`, buscador en `static/js/recepcion_xml.js`.
+- **Migración 46**: tabla `proveedor_productos` (proveedor_id, codigo [o «barras:…»], producto_id, presentacion_id).
+- Botones «📥 Cargar factura electrónica» en la lista de recepciones y aviso en Nueva recepción.
+- Pruebas: `tests/test_version_1124.py` (facturas inventadas con la forma de las reales).
 
 ### Versión 1.1.23 — gastos en efectivo por caja y pago mixto repartido (2026-12-01)
 - **`app/gastos_caja.py`** (nuevo): `ORIGENES` (caja_menor / pos / ninguna), `sincronizar(db, gasto_id)` deja
