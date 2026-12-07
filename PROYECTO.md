@@ -518,6 +518,21 @@ Notas:
 | 1.1.23 | 2026-12-01 | GASTOS EN EFECTIVO: «¿De dónde salió la plata?» (caja menor, caja del POS abierta o ninguna) en Gastos → Nuevo gasto; al editar o anular, la caja se arregla sola. REPORTE DE VENTAS: el pago mixto se reparte en cada forma de pago |
 | 1.1.24 | 2026-12-06 | CARGAR LA FACTURA ELECTRÓNICA (XML o .zip del correo) en Recepciones: lee proveedor, número, fecha, vencimiento del pago y cada producto (cantidad, costo sin IVA, IVA; y si la factura los trae: código de barras, lote, vencimiento y registro sanitario). Empareja solo por código de barras o por lo RECORDADO del proveedor; lo demás se escoge a mano una vez. Pasa todo a una recepción abierta para revisar con la caja en la mano |
 | 1.1.25 | 2026-12-06 | FACTURA ELECTRÓNICA, MEJORAS: «¿Es alguno de estos?» (los productos más parecidos, sin confundir concentraciones); «➕ No existe: crear este producto» con la ficha ya llena desde la descripción (nombre, concentración, forma, laboratorio, caja x N, código de barras, registro, IVA); y el código de barras de la factura se guarda en el producto al emparejarlo |
+| 1.1.26 | 2026-12-07 | FACTURA ELECTRÓNICA: en «Llega en» también «Otra caja…» con cuántas trae (ya escogida con 12 si la descripción dice X12U/X12SOB/Caja x12 y la ficha no tiene esa caja) y la CANTIDAD se puede cambiar en la revisión. Lo escogido queda recordado |
+
+### Versión 1.1.26 — «Otra caja» y cantidad editable al revisar la factura (2026-12-07)
+- Lo encontró Fernando con Surtilider: «HERBAL ESSEN ACOND ARGAN 18ML X12U» solo dejaba «Unidad» y la cantidad no
+  se podía cambiar.
+- `factura_ficha.trae_de(descripcion)` (sale de `adivinar`): Caja x30, X21 Grageas, 18MLX12SOB, X12U → N.
+- `emparejar`: guarda `trae`; si el producto quedó en la unidad principal (no recordado) y trae > 1, escoge la
+  presentación de ese tamaño o «otra» con `factor_otro`. Lo recordado trae `factor_otro` (migración 47:
+  `proveedor_productos.factor_otro`).
+- `importar_pasar`: lee `cantidad_N` y `presentacion_N = otra` + `factor_otro_N`; «otra x N» se pasa como la
+  unidad de medida «Caja x N» (`importador._unidad_id`, la crea si no existe) → `linea_presentacion = u<id>`,
+  porque la pantalla de la recepción trabaja con unidades. No aprende el código de barras en ese caso.
+- Plantilla: opción «Otra caja…» + casilla «¿Cuántas trae?» y cantidad editable; `recepcion_xml.js` la escoge al
+  emparejar a mano según `data-trae`.
+- Pruebas: `tests/test_version_1126.py`.
 
 ### Versión 1.1.25 — sugerir, crear y aprender en la factura electrónica (2026-12-06)
 - **`app/factura_ficha.py`** (nuevo): `sugerir(db, descripcion)` → hasta 3 productos parecidos por palabras

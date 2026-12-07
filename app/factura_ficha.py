@@ -92,10 +92,20 @@ def _de_lista(db, tipo, texto):
     return mejor[0] if mejor else None
 
 
+def trae_de(descripcion):
+    """Cuántas unidades trae lo que se compra, según la descripción de la factura:
+    «Caja x30» → 30 · «X21 Grageas» → 21 · «18MLX12SOB» → 12 · «X12U» → 12
+    (no «Tubo X40 G» ni «X 10Ml», que son el peso o el contenido) → 1 si no se sabe."""
+    plano = _plano(descripcion)
+    m = (re.search(r"\b(?:caja|cja|cj|pack|bolsa|display)\s*x\s*(\d+)\b", plano)
+         or re.search(r"x\s*(\d+)\s*(?:tabletas?|tab|capsulas?|caps?|grageas?|sobres?|sob|unidades|und|u|ovulos?|"
+                      r"supositorios?|ampollas?|parches?)\b", plano))
+    return int(m.group(1)) if m and int(m.group(1)) > 1 else 1
+
+
 def adivinar(db, linea):
     """La ficha de un producto nuevo a partir de una línea de la factura (ver arriba)."""
     desc = " ".join((linea.get("descripcion") or "").split())
-    plano = _plano(desc)
     # Concentración: «75mg», «0.15Mg/0.03 Mg», «325Mg+10Mg», «0.01»...
     # (no cuenta el contenido del empaque: «Tubo X40 G», «Frasco x120 ml» van después de una «x»)
     concentracion = ""
@@ -104,13 +114,7 @@ def adivinar(db, linea):
         if not re.search(r"x\s*$", desc[:m.start()], re.I):
             concentracion = re.sub(r"(\d)\s*([a-zA-Zµ%])", r"\1 \2", m.group(0)).lower().replace(" /", "/")
             break
-    # Cuántas trae lo que se compra: «Caja x30», «X21 Grageas», «x 10 sobres» (no «X40 G», que es el peso)
-    trae = 1
-    m = (re.search(r"\b(?:caja|cja|cj|pack|bolsa)\s*x\s*(\d+)\b", plano)
-         or re.search(r"x\s*(\d+)\s*(?:tabletas?|tab|capsulas?|caps?|grageas?|sobres?|sob|unidades|und|u|ovulos?|"
-                      r"supositorios?|ampollas?|parches?)\b", plano))
-    if m and int(m.group(1)) > 1:
-        trae = int(m.group(1))
+    trae = trae_de(desc)
     forma = _de_lista(db, "forma_farmaceutica", desc)
     lab = _de_lista(db, "laboratorio", desc)
     # El nombre: la descripción sin el laboratorio ni el «Caja x30» (lo demás se deja)

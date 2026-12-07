@@ -63,7 +63,7 @@
   <table class="tabla importar-tabla no-compactar">
     <thead><tr>
       <th>#</th><th>En la factura</th><th>Producto de la droguería</th><th>Llega en</th>
-      <th class="num">Cant.</th><th class="num">Costo (sin IVA)</th><th class="num">IVA</th><th>Lote / Vence</th><th>Omitir</th>
+      <th class="num">Cant. <small class="suave">(en lo que llega)</small></th><th class="num">Costo c/u (sin IVA)</th><th class="num">IVA</th><th>Lote / Vence</th><th>Omitir</th>
     </tr></thead>
     <tbody>
     {% for ln in factura.lineas %}
@@ -100,11 +100,21 @@
           {% endif %}
         </div>
       </td>
-      <td><select name="presentacion_{{ ln.n }}" class="imp-pres">
-        {% for o in ln.presentaciones %}<option value="{{ o.id }}" {% if o.id == ln.presentacion_id %}selected{% endif %}>{{ o.nombre }}{% if o.factor != 1 %} (×{{ '%g' % o.factor }}){% endif %}</option>{% endfor %}
-        {% if not ln.presentaciones %}<option value="0">—</option>{% endif %}
-      </select></td>
-      <td class="num">{{ '%g' % ln.cantidad }}</td>
+      {# 1.1.26: además de las presentaciones de la ficha, «Otra caja…» con cuántas trae
+         (ej. «H&S 18ML X12 SOBRES»: llega 1 display de 12 y se vende por sobre).
+         Si la descripción dice X12 y la ficha no tiene esa caja, ya viene escogida. #}
+      <td class="imp-llega" data-trae="{{ ln.trae }}">
+        <select name="presentacion_{{ ln.n }}" class="imp-pres">
+          {% for o in ln.presentaciones %}<option value="{{ o.id }}" {% if o.id == ln.presentacion_id %}selected{% endif %}>{{ o.nombre }}{% if o.factor != 1 %} (×{{ '%g' % o.factor }}){% endif %}</option>{% endfor %}
+          {% if not ln.presentaciones %}<option value="0">—</option>{% endif %}
+          <option value="otra" {% if ln.presentacion_id == 'otra' %}selected{% endif %}>Otra caja…</option>
+        </select>
+        <input type="number" name="factor_otro_{{ ln.n }}" class="imp-factor" min="2" step="1" placeholder="¿Cuántas trae?"
+               value="{{ ln.factor_otro if ln.factor_otro else '' }}" {% if ln.presentacion_id != 'otra' %}hidden{% endif %}>
+        {% if ln.presentacion_id == 'otra' and ln.trae > 1 %}<small class="suave imp-segun">según la factura: x{{ ln.trae }}</small>{% endif %}
+      </td>
+      <td class="num"><input type="number" name="cantidad_{{ ln.n }}" class="imp-cant" min="0" step="any"
+             value="{{ '%g' % ln.cantidad }}" title="Lo que dice la factura. Cámbielo si llegó menos."></td>
       <td class="num">{% if ln.costo %}{{ ln.costo|pesos }}{% else %}<span class="tag-error">gratis / $0</span>{% endif %}</td>
       <td class="num">{{ '%g' % ln.iva }} %</td>
       <td>{% if ln.lote %}{{ ln.lote }}{% else %}<span class="suave">— (llenar)</span>{% endif %}<br>

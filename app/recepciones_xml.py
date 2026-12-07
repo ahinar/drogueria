@@ -61,15 +61,19 @@ def emparejar(db, factura, proveedor_id):
     """A cada línea le agrega: producto (o None), presentacion_id, presentaciones y «como»:
     'recordado' (ya se había emparejado), 'barras' (por el código de barras) o '' (falta)."""
     for ln in factura["lineas"]:
-        ln.update({"producto": None, "presentacion_id": pres.PRINCIPAL, "presentaciones": [], "como": ""})
+        ln.update({"producto": None, "presentacion_id": pres.PRINCIPAL, "presentaciones": [], "como": "",
+                   # 1.1.26: cuántas trae lo que se compra, según la descripción («X12U» → 12)
+                   "trae": factura_ficha.trae_de(ln["descripcion"]), "factor_otro": ""})
         # a. ¿Recordado de antes?
         clave = _clave(ln)
         if proveedor_id and clave:
-            r = db.execute("SELECT producto_id, presentacion_id FROM proveedor_productos "
+            r = db.execute("SELECT producto_id, presentacion_id, factor_otro FROM proveedor_productos "
                            "WHERE proveedor_id = ? AND codigo = ?", (proveedor_id, clave)).fetchone()
             if r and _producto(db, r["producto_id"]):
                 ln.update(producto=dict(_producto(db, r["producto_id"])), presentacion_id=r["presentacion_id"],
                           como="recordado")
+                if r["factor_otro"]:                       # 1.1.26: «Otra caja x N» recordada
+                    ln.update(presentacion_id="otra", factor_otro=r["factor_otro"])
         # b. Por el código de barras: primero el de una caja/sobre, después el de la unidad
         if ln["producto"] is None and ln["codigo_barras"]:
             caja = db.execute("SELECT pp.id, pp.producto_id FROM producto_presentaciones pp JOIN productos p "
@@ -84,8 +88,17 @@ def emparejar(db, factura, proveedor_id):
         if ln["producto"]:
             ln["presentaciones"] = _presentaciones_simples(ln["producto"]["id"])
             # Si la presentación recordada ya no existe, se vuelve a la unidad principal
-            if not any(o["id"] == ln["presentacion_id"] for o in ln["presentaciones"]):
+            if ln["presentacion_id"] != "otra" and not any(o["id"] == ln["presentacion_id"]
+                                                           for o in ln["presentaciones"]):
                 ln["presentacion_id"] = pres.PRINCIPAL
+            # 1.1.26: si llegó por «Unidad» pero la descripción dice que trae varias (X12U),
+            # se propone la caja de la ficha con ese tamaño, o «Otra caja x 12» si no la tiene.
+            if ln["presentacion_id"] == pres.PRINCIPAL and ln["como"] != "recordado" and ln["trae"] > 1:
+                igual = next((o for o in ln["presentaciones"] if o["factor"] == ln["trae"]), None)
+                if igual:
+                    ln["presentacion_id"] = igual["id"]
+                else:
+                    ln.update(presentacion_id="otra", factor_otro=ln["trae"])
             # ¿El registro sanitario de la factura es distinto al de la ficha? (solo para avisar)
             rs_ficha = (ln["producto"]["registro_sanitario"] or "").upper().replace(" ", "")
             rs_fact = (ln["registro"] or "").upper().replace(" ", "")
@@ -283,28 +296,56 @@ def importar_pasar():
         if producto is None:
             faltan.append(f"{n}. {ln['descripcion']}")
             continue
-        pres_id = f.get(f"presentacion_{n}", "0")
-        pres_id = int(pres_id) if pres_id.lstrip("-").isdigit() else pres.PRINCIPAL
+        pres_txt = f.get(f"presentacion_{n}", "0")
+        factor_otro = None
+        if pres_txt == "otra":
+            # 1.1.26: «Otra caja…» (la ficha no la tiene): cuántas trae
+            try:
+                factor_otro = float((f.get(f"factor_otro_{n}") or "").replace(",", "."))
+            except ValueError:
+                factor_otro = 0
+            if factor_otro <= 1:
+                faltan.append(f"{n}. {ln['descripcion']} (escriba cuántas trae la caja)")
+                continue
+            pres_id = pres.PRINCIPAL
+        else:
+            pres_id = int(pres_txt) if pres_txt.lstrip("-").isdigit() else pres.PRINCIPAL
+        # 1.1.26: la cantidad se puede cambiar en la revisión (si llegó menos de lo facturado)
+        try:
+            cantidad = float((f.get(f"cantidad_{n}") or "").replace(",", ".") or ln["cantidad"])
+        except ValueError:
+            cantidad = ln["cantidad"]
         # Se RECUERDA para la próxima factura de este proveedor
         clave = _clave(ln)
         if clave:
             db.execute("INSERT INTO proveedor_productos (proveedor_id, codigo, descripcion, producto_id, "
-                       "presentacion_id, usuario_nombre, creado_en) VALUES (?,?,?,?,?,?,?) "
+                       "presentacion_id, factor_otro, usuario_nombre, creado_en) VALUES (?,?,?,?,?,?,?,?) "
                        "ON CONFLICT (proveedor_id, codigo) DO UPDATE SET producto_id = excluded.producto_id, "
-                       "presentacion_id = excluded.presentacion_id, descripcion = excluded.descripcion, "
+                       "presentacion_id = excluded.presentacion_id, factor_otro = excluded.factor_otro, "
+                       "descripcion = excluded.descripcion, "
                        "usuario_nombre = excluded.usuario_nombre, actualizado_en = excluded.creado_en",
-                       (proveedor_id, clave, ln["descripcion"], producto["id"], pres_id, g.user["nombre"], ahora()))
+                       (proveedor_id, clave, ln["descripcion"], producto["id"], pres_id, factor_otro,
+                        g.user["nombre"], ahora()))
         # 1.1.25: APRENDER el código de barras de la factura, si el producto (o la caja escogida)
         # no lo tiene y ningún otro producto lo usa. Así se reconoce solo con CUALQUIER proveedor
         # (y sirve para escanear en el POS).
-        if ln.get("codigo_barras") and _aprender_barras(db, producto["id"], pres_id, ln["codigo_barras"]):
+        if ln.get("codigo_barras") and not factor_otro and _aprender_barras(db, producto["id"], pres_id,
+                                                                            ln["codigo_barras"]):
             aprendidos += 1
         if producto["maneja_vencimiento"] and not (ln["lote"] and ln["vence"]):
             sin_lote.append(producto["nombre"])
         iva = min(IVAS, key=lambda t: abs(t - (ln["iva"] or 0)))      # 19,00 → 19 (la más cercana)
+        # «Otra caja x 12» → la unidad de medida «Caja x 12» (se crea si no existe). Así la
+        # pantalla de la recepción la muestra en «UdM» (ella trabaja con unidades: "u<id>").
+        if factor_otro:
+            from .importador import _unidad_id
+            pres_linea = f"u{_unidad_id(db, f'Caja x {factor_otro:g}', {})}"
+        else:
+            pres_linea = pres_id
         for campo, valor in (("linea_producto_id", producto["id"]), ("linea_lote", ln["lote"]),
-                             ("linea_vencimiento", ln["vence"]), ("linea_cantidad_recibida", f"{ln['cantidad']:g}"),
-                             ("linea_presentacion", pres_id), ("linea_factor_otro", ""),
+                             ("linea_vencimiento", ln["vence"]), ("linea_cantidad_recibida", f"{cantidad:g}"),
+                             ("linea_presentacion", pres_linea),
+                             ("linea_factor_otro", ""),
                              ("linea_costo", f"{ln['costo']:g}" if ln["costo"] else ""), ("linea_iva", iva),
                              ("linea_temperatura_ingreso", ""), ("linea_empaque", "bueno"),
                              ("linea_resultado", "aceptado"), ("linea_motivo", "")):
@@ -321,6 +362,10 @@ def importar_pasar():
                 ln.update(producto=dict(_producto(db, int(pid))), presentaciones=_presentaciones_simples(int(pid)),
                           como=ln["como"] or "manual")
             ln["omitir"] = bool(f.get(f"omitir_{ln['n']}"))
+            if f.get(f"presentacion_{ln['n']}") == "otra":
+                ln.update(presentacion_id="otra", factor_otro=f.get(f"factor_otro_{ln['n']}") or "")
+            if f.get(f"cantidad_{ln['n']}"):
+                ln["cantidad"] = float((f.get(f"cantidad_{ln['n']}") or "0").replace(",", ".") or 0)
         return render_template("recepciones/importar.html", factura=factura_viva,
                                proveedor=db.execute("SELECT id, nit, razon_social FROM proveedores WHERE id = ?",
                                                     (proveedor_id,)).fetchone(),

@@ -3480,3 +3480,7 @@ table.compacta td > p:not(:first-child)::before { content: " · "; }
 .importar-xml .imp-sugerido { border-color: #8fc79a !important; }
 .importar-xml .imp-crear { margin-top: .3rem; display: inline-block; }
 @media (max-width: 700px) { .imp-modal-grid { grid-template-columns: 1fr; } }
+/* 1.1.26: «Otra caja…» y cantidad editable al revisar la factura electrónica */
+.importar-xml .imp-factor { width: 110px; margin-top: 3px; }
+.importar-xml .imp-cant { width: 80px; text-align: right; }
+.importar-xml .imp-segun { display: block; }

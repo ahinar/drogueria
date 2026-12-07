@@ -25,6 +25,9 @@
   // Escribe texto en un elemento sin riesgo (nada de HTML de afuera)
   function texto(el, t) { el.textContent = t; return el; }
 
+  // «Llega en»: las presentaciones del producto + «Otra caja…» (1.1.26).
+  // Si la factura dice que trae varias (data-trae, ej. X12U → 12), se escoge la caja de
+  // la ficha de ese tamaño, o «Otra caja» con 12 si la ficha no la tiene.
   function pintarPresentaciones(fila, presentaciones) {
     const sel = fila.querySelector('.imp-pres');
     sel.innerHTML = '';
@@ -34,6 +37,20 @@
       texto(op, o.nombre + (o.factor !== 1 ? ' (×' + o.factor + ')' : ''));
       sel.appendChild(op);
     });
+    const otra = document.createElement('option');
+    otra.value = 'otra';
+    texto(otra, 'Otra caja…');
+    sel.appendChild(otra);
+    const trae = parseFloat(fila.querySelector('.imp-llega').dataset.trae) || 1;
+    if (trae > 1) {
+      const igual = (presentaciones || []).find((o) => o.factor === trae);
+      if (igual) sel.value = igual.id;
+      else { sel.value = 'otra'; fila.querySelector('.imp-factor').value = trae; }
+    }
+    mostrarFactor(fila);
+  }
+  function mostrarFactor(fila) {
+    fila.querySelector('.imp-factor').hidden = fila.querySelector('.imp-pres').value !== 'otra';
   }
 
   function escoger(fila, p, presentacionId) {
@@ -87,6 +104,10 @@
       fila.classList.toggle('omitida', e.target.checked);
     });
     if (fila.querySelector('.imp-omitir').checked) fila.classList.add('omitida');
+    fila.querySelector('.imp-pres').addEventListener('change', () => {
+      mostrarFactor(fila);
+      if (fila.querySelector('.imp-pres').value === 'otra') fila.querySelector('.imp-factor').focus();
+    });
     // 1.1.25: sugerencias (los datos del producto vienen en data-producto, en JSON)
     fila.querySelectorAll('.imp-sugerido').forEach((b) => {
       b.addEventListener('click', () => escoger(fila, JSON.parse(b.dataset.producto)));

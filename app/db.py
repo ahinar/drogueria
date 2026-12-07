@@ -1599,6 +1599,9 @@ MIGRATIONS = [
             UNIQUE (proveedor_id, codigo)
         );
     """),
+    # Versión 1.1.26 — lo recordado también guarda «Otra caja x N» (cuando el producto no tiene
+    # esa caja en la ficha: ej. «H&S 18ML X12 SOBRES» llega en display de 12 y se vende por sobre).
+    (47, "ALTER TABLE proveedor_productos ADD COLUMN factor_otro REAL;"),
 ]
 
 
