@@ -40,7 +40,7 @@ from .auth import login_required, roles_required
 from .configuracion import obtener_config
 from .db import ahora, get_db
 from .utiles import leer_numero, siguiente_numero   # versión 1.1.15: ayudas comunes (app/utiles.py)
-from .pdf_utils import encabezado_pdf, pie_de_pagina
+from .pdf_utils import encabezado_pdf, construir_pdf
 
 bp = Blueprint("conteos", __name__, url_prefix="/inventario/conteos")
 
@@ -770,7 +770,7 @@ def acta(conteo_id):
                                 ("ALIGN", (0, 0), (-1, -1), "CENTER")]))
     el.append(firmas)
 
-    doc.build(el, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, el)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     return send_file(buffer, mimetype="application/pdf", as_attachment=True,
                      download_name=f"Acta_conteo_{conteo['numero']}.pdf")

@@ -28,6 +28,8 @@
   {% if g.user['rol'] in ('administrador', 'director_tecnico') %}
     <a class="boton" href="{{ url_for('productos.nuevo') }}">+ Nuevo producto</a>
     <a class="boton secundario" href="{{ url_for('importador.inicio') }}"><span class="ico-emoji">📥</span> Importar</a>
+    {# 1.1.27: buscar la foto de todos los productos sin foto #}
+    <a class="boton secundario" href="{{ url_for('productos.fotos_lote') }}"><span class="ico-emoji">📷</span> Fotos en lote</a>
   {% endif %}
 </form>
 

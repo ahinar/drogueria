@@ -231,7 +231,17 @@ def api_producto_info(producto_id):
             "margen_pct": round((sin_iva - costo_pres) / sin_iva * 100, 1) if sin_iva > 0 else 0,
         })
 
+    # Versión 1.1.27: el último precio de la competencia (para el aviso de costo de la recepción)
+    from .competencia import dias_desde, precios_de
+    competencia = None
+    ultimo = precios_de(db, producto_id, limite=1)
+    if ultimo:
+        u = ultimo[0]
+        competencia = {"lugar": u["lugar"], "fecha": u["fecha"], "dias": dias_desde(u["fecha"]),
+                       "precio": u["precio"], "factor": u["factor"], "presentacion": u["presentacion"]}
+
     return jsonify({"ok": True, "producto": {
+        "competencia": competencia,
         "id": p["id"], "codigo": p["codigo"], "codigo_barras": p["codigo_barras"],
         "nombre": p["nombre"], "concentracion": p["concentracion"], "imagen": p["imagen"],
         "precio": precio, "precio_maximo": p["precio_maximo"],

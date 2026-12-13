@@ -669,7 +669,7 @@ def _pdf(titulo, nombre_archivo, armar, horizontal=False):
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
     from .configuracion import obtener_config
-    from .pdf_utils import encabezado_pdf, estilos_pdf, pie_de_pagina
+    from .pdf_utils import encabezado_pdf, estilos_pdf, construir_pdf
 
     config = obtener_config()
     buffer = BytesIO()
@@ -685,7 +685,7 @@ def _pdf(titulo, nombre_archivo, armar, horizontal=False):
         elementos.append(Paragraph(
             f"_______________________________________<br/><b>{regente}</b><br/>"
             f"Director Técnico — Tarjeta profesional {config.get('regente_tarjeta') or '—'}", estilos["sub"]))
-    doc.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     return send_file(buffer, mimetype="application/pdf", as_attachment=True, download_name=nombre_archivo)
 

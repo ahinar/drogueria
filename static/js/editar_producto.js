@@ -186,6 +186,26 @@
         (gana < 0 ? '<b class="editar-costo-sube">PIERDE ' + Math.abs(gana).toFixed(0) + ' %</b>'
                   : 'gana <b>' + gana.toFixed(0) + ' %</b>') + '.');
     }
+    // 2b) Versión 1.1.27: el último precio de la competencia (si se anotó en la pestaña «💲 Competencia»).
+    //     Se pasa a lo que vende el POS: si se anotó «Caja x 30 a $30.000» y se vende por
+    //     unidad, se compara $1.000 la unidad.
+    if (p.competencia && p.competencia.precio > 0) {
+      const c = p.competencia;
+      const suPrecio = c.precio / (+c.factor || 1) * factor;
+      let txt = '🏪 Competencia: <b>' + esc(c.lugar) + ' ' + pesos(suPrecio) + '</b>' +
+                (factor > 1 ? ' el ' + esc(nombreDef) : '');
+      if (c.dias !== null && c.dias !== undefined) {
+        txt += ' (' + (c.dias === 0 ? 'hoy' : 'hace ' + c.dias + ' día' + (c.dias === 1 ? '' : 's')) +
+               (c.dias > 90 ? ' 🕰️ volver a mirar' : '') + ')';
+      }
+      const ganaSuyo = suPrecio > 0 ? ((suPrecio / (1 + tasa)) - costoDef) / (suPrecio / (1 + tasa)) * 100 : null;
+      if (ganaSuyo !== null) {
+        txt += ' · a ese precio usted ' + (ganaSuyo < 0
+          ? '<b class="editar-costo-sube">PERDERÍA ' + Math.abs(ganaSuyo).toFixed(0) + ' %</b>'
+          : 'ganaría <b>' + ganaSuyo.toFixed(0) + ' %</b>');
+      }
+      partes.push(txt + '.');
+    }
     // 3) Precio sugerido para ganar el margen de Configuración
     let html = partes.join('<br>');
     if (MARGEN > 0 && MARGEN < 100) {

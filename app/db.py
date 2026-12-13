@@ -1602,6 +1602,25 @@ MIGRATIONS = [
     # Versión 1.1.26 — lo recordado también guarda «Otra caja x N» (cuando el producto no tiene
     # esa caja en la ficha: ej. «H&S 18ML X12 SOBRES» llega en display de 12 y se vende por sobre).
     (47, "ALTER TABLE proveedor_productos ADD COLUMN factor_otro REAL;"),
+    # Versión 1.1.27 — Precios de la competencia (app/competencia.py). Cada fila es un precio
+    # que Fernando vio en otro lado: cuánto, dónde (Locatel, la droguería de la esquina...),
+    # cuándo, y de qué presentación (la que el POS vende normalmente en ese momento: «Caja x 30»
+    # con factor 30) para poder comparar aunque después cambie la forma de vender.
+    (48, """
+    CREATE TABLE IF NOT EXISTS precios_competencia (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        producto_id INTEGER NOT NULL REFERENCES productos(id),
+        precio REAL NOT NULL,                 -- precio al público (con IVA) que se vio
+        lugar TEXT NOT NULL,                  -- dónde: «Locatel», «Droguería La 14»...
+        fecha TEXT NOT NULL,                  -- cuándo se vio (AAAA-MM-DD)
+        presentacion TEXT,                    -- de qué: «Caja x 30», «Unidad»...
+        factor REAL NOT NULL DEFAULT 1,       -- cuántas unidades de inventario trae esa presentación
+        nota TEXT,
+        usuario_nombre TEXT,
+        creado_en TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_precios_competencia_producto ON precios_competencia(producto_id, fecha);
+    """),
 ]
 
 

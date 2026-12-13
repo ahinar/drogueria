@@ -519,6 +519,32 @@ Notas:
 | 1.1.24 | 2026-12-06 | CARGAR LA FACTURA ELECTRÓNICA (XML o .zip del correo) en Recepciones: lee proveedor, número, fecha, vencimiento del pago y cada producto (cantidad, costo sin IVA, IVA; y si la factura los trae: código de barras, lote, vencimiento y registro sanitario). Empareja solo por código de barras o por lo RECORDADO del proveedor; lo demás se escoge a mano una vez. Pasa todo a una recepción abierta para revisar con la caja en la mano |
 | 1.1.25 | 2026-12-06 | FACTURA ELECTRÓNICA, MEJORAS: «¿Es alguno de estos?» (los productos más parecidos, sin confundir concentraciones); «➕ No existe: crear este producto» con la ficha ya llena desde la descripción (nombre, concentración, forma, laboratorio, caja x N, código de barras, registro, IVA); y el código de barras de la factura se guarda en el producto al emparejarlo |
 | 1.1.26 | 2026-12-07 | FACTURA ELECTRÓNICA: en «Llega en» también «Otra caja…» con cuántas trae (ya escogida con 12 si la descripción dice X12U/X12SOB/Caja x12 y la ficha no tiene esa caja) y la CANTIDAD se puede cambiar en la revisión. Lo escogido queda recordado |
+| 1.1.27 | 2026-12-13 | PRECIOS DE LA COMPETENCIA (pestaña «💲 Competencia» en la ficha, reporte «Precios vs competencia», y en el aviso de costo de la recepción). PDF con MEMBRETE en todas las hojas, márgenes y «Página N de M». Planilla de temperatura con fila de PROMEDIO DEL MES (sin contar días vacíos). HUMEDAD OBLIGATORIA. «Cambios sin guardar» solo si de verdad cambió algo (y dice qué). «Buscar foto» con la causa real del error, compara el nombre y deja la foto como sugerencia; Google Imágenes, pegar con Ctrl + V y FOTOS EN LOTE |
+
+### Versión 1.1.27 — competencia, membrete, promedio, humedad, ficha y fotos (2026-12-13)
+- **Precios de la competencia** (`app/competencia.py`, migración 48: `precios_competencia`): se anota precio,
+  lugar y fecha; se guarda de qué presentación era (`presentacion`, `factor`) para comparar siempre contra lo que
+  el POS vende por defecto. Ganancia sobre el precio sin IVA; costo = lotes vendibles → última compra → ficha.
+  Rutas JSON en Productos (`competencia_ver`, `competencia_anotar`, `competencia_borrar`), pestaña en
+  `productos/form.html` + `static/js/competencia.js` (sin `name`: no va con Guardar). Reporte
+  `reportes.competencia_ver_reporte` (todos, caros, baratos, pierde —aunque no tengan competencia—, viejos > 90
+  días). `api_producto_info` manda `competencia` y `editar_producto.js` la muestra en el aviso de costo.
+  Botones de búsqueda: Google con `site:` (Farmatodo, Locatel, Cruz Verde, La Rebaja, Éxito, Novaventa).
+- **PDF**: `pdf_utils.construir_pdf(doc, elementos)` reemplaza `doc.build(...)` en los 11 PDF: márgenes mínimos,
+  `membrete()` (logo, razón social, NIT, dirección, ciudad, teléfono) en CADA hoja, pie de siempre y
+  `CanvasNumerado` («Página N de M»). `encabezado_pdf` ahora da solo el título. Semáforo: el título del grupo es
+  la primera fila de la tabla (`repeatRows=2`). La planilla mensual de temperatura sigue con su encabezado propio.
+- **Temperatura**: `reportes.promedios_del_mes(por_dia, turnos)` → fila «Prom.» (mañana y tarde, con cuántos días);
+  `_guardar_lectura` exige humedad 0–100 en zonas con `controla_humedad` (pantalla y ventanita de la alarma).
+- **Ficha del producto** (`producto_form.js`): «foto» de los valores al cargar y comparación al usar ‹ ›; el aviso
+  dice qué cambió. Los campos sin `name` (calculadora de margen) no cuentan.
+- **Fotos** (`app/foto_codigo.py`): espera 20 s + un reintento si la página tarda o está ocupada; causa real por
+  página (`detalle`, también en el log); «product found with a different product type» → busca en esa base;
+  `parecido()` compara nombres (tildes, «pons»≈«ponds», números). La API manda `X-Parecido`; la ficha muestra la
+  foto como SUGERENCIA (✔ Usar / ✖ No). Botón «🌐 Buscar en Google Imágenes» (fotos grandes), pegar con Ctrl + V
+  y arrastrar al cuadro. **Fotos en lote**: `app/productos_fotos.py` (`productos.fotos_lote`, `guardar_foto`) +
+  `static/js/fotos_lote.js` (de uno en uno cada 1,5 s; nada se guarda solo; se para si no hay internet).
+- Pruebas: `tests/test_version_1127.py`.
 
 ### Versión 1.1.26 — «Otra caja» y cantidad editable al revisar la factura (2026-12-07)
 - Lo encontró Fernando con Surtilider: «HERBAL ESSEN ACOND ARGAN 18ML X12U» solo dejaba «Unidad» y la cantidad no

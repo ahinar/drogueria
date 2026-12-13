@@ -55,7 +55,7 @@ def pdf(rec_id):
     elementos = []
 
     # ===== ENCABEZADO con logo =====
-    from .pdf_utils import encabezado_pdf, pie_de_pagina
+    from .pdf_utils import encabezado_pdf, construir_pdf
     elementos.extend(encabezado_pdf(
         config,
         f"ACTA DE RECEPCIÓN TÉCNICA N° {rec['numero']}"
@@ -243,7 +243,7 @@ def pdf(rec_id):
         elementos.append(Spacer(1, 10))
         elementos.append(Paragraph(f"<i>{pie}</i>", subtit))
 
-    doc.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     nombre = f"Acta_recepcion_{rec['numero']}.pdf"
     return send_file(buffer, mimetype="application/pdf", as_attachment=True,

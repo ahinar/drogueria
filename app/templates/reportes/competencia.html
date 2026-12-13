@@ -1,0 +1,70 @@
+{% extends "reportes/_base.html" %}
+{% from "reportes/_macros.html" import pesos, fecha %}
+{% set reporte_activo = 'competencia' %}
+{% block titulo %}Precios vs competencia{% endblock %}
+{% block reporte %}
+{# Versión 1.1.27 · Los cálculos están en app/competencia.py (filas_reporte) #}
+<div class="eres-cabecera">
+  <div>
+    <h1><span class="ico-emoji">🏪</span> Precios vs competencia</h1>
+    <p class="suave">Compara su precio con el que anotó de la competencia (ficha del producto → pestaña
+      «💲 Competencia»). Se compara lo que el POS vende normalmente (unidad, sobre, caja…).
+      «Parecido» = diferencia de ± {{ tolerancia }} %. La ganancia es sobre el precio <b>sin IVA</b>.</p>
+  </div>
+</div>
+
+<div class="rep-tarjetas">
+  <a class="eres-tarjeta" href="{{ url_for('reportes.competencia_ver_reporte', filtro='todos') }}"><span>🏪 Con precio anotado</span><strong>{{ tarjetas.con_precio }}</strong><small>productos</small></a>
+  <a class="eres-tarjeta negativa" href="{{ url_for('reportes.competencia_ver_reporte', filtro='caros') }}"><span>🔺 Más caros</span><strong>{{ tarjetas.caros }}</strong><small>que la competencia</small></a>
+  <a class="eres-tarjeta positiva" href="{{ url_for('reportes.competencia_ver_reporte', filtro='baratos') }}"><span>🔻 Más baratos</span><strong>{{ tarjetas.baratos }}</strong><small>que la competencia</small></a>
+  <a class="eres-tarjeta negativa" href="{{ url_for('reportes.competencia_ver_reporte', filtro='pierde') }}"><span>⛔ Pierde</span><strong>{{ tarjetas.pierde }}</strong><small>precio por debajo del costo</small></a>
+  <a class="eres-tarjeta" href="{{ url_for('reportes.competencia_ver_reporte', filtro='viejos') }}"><span>🕰️ Precios viejos</span><strong>{{ tarjetas.viejos }}</strong><small>más de {{ dias_viejo }} días</small></a>
+</div>
+
+<form method="get" class="filtros no-imprimir">
+  <select name="filtro" onchange="this.form.submit()">
+    {% for clave, texto in filtros.items() %}<option value="{{ clave }}" {% if clave == filtro %}selected{% endif %}>{{ texto }}</option>{% endfor %}
+  </select>
+  <noscript><button type="submit">Ver</button></noscript>
+</form>
+
+{% if filas %}
+<div class="rep-caja" style="overflow-x:auto">
+  <h2>{{ filtros[filtro] }} ({{ filas|length }})</h2>
+  <table class="rep-tabla">
+    <thead><tr>
+      <th>Producto</th><th>Se vende por</th><th class="num">Su precio</th><th class="num">Costo</th>
+      <th class="num">Gana</th><th>Competencia</th><th class="num">Precio de ellos</th>
+      <th class="num">Diferencia</th><th class="num" title="Cuánto ganaría usted si lo vendiera al precio de ellos">Ganaría a ese precio</th>
+    </tr></thead>
+    <tbody>
+    {% for f in filas %}
+      <tr>
+        <td><a href="{{ url_for('productos.editar', prod_id=f.id) }}#competencia" title="Abrir la ficha">{{ f.nombre }}</a><br><small>{{ f.codigo }}</small></td>
+        <td>{{ f.presentacion }}</td>
+        <td class="num">{{ pesos(f.precio) }}</td>
+        <td class="num">{{ pesos(f.costo) if f.costo else '—' }}</td>
+        <td class="num {% if f.pierde %}texto-malo{% endif %}">{% if f.ganancia is none %}—{% else %}{{ ('%.0f' % f.ganancia) }} %{% endif %}{% if f.pierde %} ⛔{% endif %}</td>
+        <td>{% if f.lugar %}{{ f.lugar }}<br><small>{{ fecha(f.fecha) }}{% if f.viejo %} · 🕰️ hace {{ f.dias }} días{% endif %}{% if f.lugares > 1 %} · {{ f.lugares }} lugares{% endif %}</small>{% else %}<span class="suave">sin anotar</span>{% endif %}</td>
+        <td class="num">{{ pesos(f.comp_precio) if f.comp_precio is not none else '—' }}</td>
+        <td class="num">
+          {% if f.diferencia is none %}—
+          {% elif f.estado == 'caro' %}<span class="texto-malo">🔺 {{ ('%.0f' % f.diferencia) }} % más caro</span>
+          {% elif f.estado == 'barato' %}<span class="texto-bueno">🔻 {{ ('%.0f' % (-f.diferencia)) }} % más barato</span>
+          {% else %}≈ parecido{% endif %}
+        </td>
+        <td class="num">{% if f.ganancia_a_su_precio is none %}—{% else %}<span class="{{ 'texto-malo' if f.ganancia_a_su_precio < 0 }}">{{ ('%.0f' % f.ganancia_a_su_precio) }} %</span>{% endif %}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="suave">«Ganaría a ese precio» = cuánto ganaría usted si lo vendiera al mismo precio de la competencia.
+  Si sale negativo, no conviene igualar ese precio (o el costo de la compra quedó mal: revíselo en la recepción).</p>
+{% elif filtro == 'pierde' %}
+<p class="aviso ok">Ningún producto se está vendiendo por debajo del costo. 🎉</p>
+{% else %}
+<p class="suave">Todavía no hay precios de la competencia{% if filtro != 'todos' %} en este grupo{% endif %}.
+  Anótelos en la ficha de cada producto, pestaña <b>«💲 Competencia»</b>.</p>
+{% endif %}
+{% endblock %}

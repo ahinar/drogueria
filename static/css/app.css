@@ -3484,3 +3484,26 @@ table.compacta td > p:not(:first-child)::before { content: " · "; }
 .importar-xml .imp-factor { width: 110px; margin-top: 3px; }
 .importar-xml .imp-cant { width: 80px; text-align: right; }
 .importar-xml .imp-segun { display: block; }
+/* 1.1.27: foto sugerida (Buscar foto), pegar con Ctrl + V y arrastrar al cuadro */
+.foto-pegar-ayuda { display: block; margin-top: .35rem; font-size: .72rem; line-height: 1.25; }
+.foto-sugerida { margin-top: .4rem; border: 1px dashed var(--borde, #d8e2de); border-radius: 8px; padding: .35rem; text-align: center; }
+.foto-sugerida[hidden] { display: none !important; }
+.foto-sugerida img { max-width: 100%; max-height: 130px; object-fit: contain; display: block; margin: 0 auto .3rem; }
+.foto-sugerida-botones { display: flex; gap: .3rem; justify-content: center; flex-wrap: wrap; }
+.foto-aviso-si { color: var(--ok, #157347); }
+.foto-aviso-dudoso { color: var(--alerta, #9a6700); }
+.imagen-drop.arrastrando { outline: 3px dashed var(--acento, #0F766E); outline-offset: 2px; }
+.lote-miniatura { width: 64px; height: 64px; object-fit: contain; border-radius: 6px; background: #fff; border: 1px solid var(--borde, #d8e2de); }
+#tabla-fotos-lote .lote-resultado { max-width: 360px; font-size: .85rem; }
+/* 1.1.27: precios de la competencia (reporte y pestaña de la ficha) */
+a.eres-tarjeta { text-decoration: none; color: inherit; }
+a.eres-tarjeta:hover { border-color: var(--acento, #0F766E); }
+.texto-malo { color: #b3261e; }
+.texto-bueno { color: #2e7d32; }
+.comp-resumen { margin: .2rem 0 .6rem; }
+.comp-form { display: grid; grid-template-columns: 140px minmax(160px, 1fr) 150px auto; gap: .5rem; align-items: end; }
+.comp-form label { margin: 0; }
+.comp-buscar { display: flex; flex-wrap: wrap; gap: .35rem; margin: .6rem 0; }
+.comp-tabla td small { display: block; color: var(--texto-suave, #5B6B66); }
+@media (max-width: 800px) { .comp-form { grid-template-columns: 1fr 1fr; } }
+#form-fotos-lote [hidden] { display: none !important; }

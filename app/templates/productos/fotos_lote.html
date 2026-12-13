@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block titulo %}Fotos en lote{% endblock %}
+{% block contenido %}
+{# Versión 1.1.27: buscar la foto de todos los productos sin foto (ver app/productos_fotos.py) #}
+<h1>📷 Buscar fotos en lote</h1>
+<p class="suave">
+  Busca, uno por uno y despacio, la foto de los <b>{{ productos|length }}</b> producto{{ 's' if productos|length != 1 }}
+  activo{{ 's' if productos|length != 1 }} que no tienen foto y sí tienen código de barras
+  {% if productos|length >= limite %}(se muestran los primeros {{ limite }}; al terminar, recargue para ver más){% endif %}.
+  Las fotos salen de bases gratuitas que llena la gente con el celular: <b>ninguna se guarda sola</b>,
+  usted escoge cuáles sirven. Los medicamentos casi nunca están: para esos, use «🌐 Buscar en Google Imágenes»
+  en la ficha del producto.
+  {% if sin_codigo %}<br>Hay {{ sin_codigo }} producto{{ 's' if sin_codigo != 1 }} sin foto y sin código de barras: esos no se pueden buscar aquí.{% endif %}
+</p>
+
+<form class="formulario" id="form-fotos-lote" onsubmit="return false">
+  <input type="hidden" name="_csrf" value="{{ csrf_token() }}">
+  <div class="acciones">
+    <button type="button" id="lote-empezar" {% if not productos %}disabled{% endif %}>▶ Empezar a buscar</button>
+    <button type="button" class="secundario" id="lote-parar" hidden>⏸ Parar</button>
+    <button type="button" class="secundario" id="lote-usar-todas" hidden>✔ Usar todas las que coinciden</button>
+    <a class="boton secundario" href="{{ url_for('productos.lista') }}">Volver a Productos</a>
+  </div>
+  <p id="lote-estado" class="suave"></p>
+</form>
+
+{% if productos %}
+<div style="overflow-x:auto"><table class="tabla" id="tabla-fotos-lote"
+       data-url-buscar="{{ url_for('productos.api_foto_codigo') }}">
+  <thead><tr><th>Producto</th><th>Código de barras</th><th>Resultado</th><th>Foto</th><th></th></tr></thead>
+  <tbody>
+  {% for p in productos %}
+    <tr data-id="{{ p['id'] }}" data-codigo="{{ p['codigo_barras']|trim }}" data-nombre="{{ p['nombre'] }}"
+        data-url-guardar="{{ url_for('productos.guardar_foto', prod_id=p['id']) }}">
+      <td><a href="{{ url_for('productos.editar', prod_id=p['id']) }}">{{ p['nombre'] }}</a>
+          <br><small class="suave">{{ p['codigo'] }}</small></td>
+      <td>{{ p['codigo_barras'] }}</td>
+      <td class="lote-resultado suave">En espera</td>
+      <td class="lote-foto"></td>
+      <td class="lote-acciones"></td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table></div>
+{% else %}
+<p class="aviso ok">Todos los productos con código de barras ya tienen foto. 🎉</p>
+{% endif %}
+{% endblock %}
+{% block scripts_extra %}
+<script src="{{ url_for('static', filename='js/fotos_lote.js') }}"></script>
+{% endblock %}

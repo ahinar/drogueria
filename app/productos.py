@@ -1,7 +1,7 @@
 """Productos: CRUD con bitácora, catálogos, categorías múltiples, usos y presentaciones."""
 import sqlite3
 
-from flask import (Blueprint, flash, redirect, render_template, request, url_for)
+from flask import (Blueprint, current_app, flash, redirect, render_template, request, url_for)
 from .audit import registrar
 from .auth import login_required, roles_required
 from .catalogos import opciones as cat_opciones
@@ -484,9 +484,11 @@ def api_foto_codigo():
     from flask import jsonify, make_response
     from PIL import Image
 
-    from .foto_codigo import buscar_foto
+    from .foto_codigo import buscar_foto, parecido
     r = buscar_foto(request.args.get("codigo"))
     if not r["ok"]:
+        # 1.1.27: el error dice la causa real; «detalle» = qué pasó en cada página
+        current_app.logger.info("Buscar foto %s: %s", request.args.get("codigo"), " | ".join(r.get("detalle") or []))
         return jsonify(r), 404
     try:                                       # ¿de verdad es una imagen? ¿de qué tipo?
         formato = (Image.open(io.BytesIO(r["foto"])).format or "JPEG").lower()
@@ -496,6 +498,12 @@ def api_foto_codigo():
     respuesta.mimetype = f"image/{'jpeg' if formato == 'jpeg' else formato}"
     respuesta.headers["X-Fuente"] = quote(r["fuente"])          # de dónde salió (para mostrarlo)
     respuesta.headers["X-Nombre"] = quote(r["nombre"][:120])    # el nombre que tiene allá
+    # 1.1.27: ¿se parece el nombre de la base al del producto? (la página lo muestra como
+    # sugerencia: «si» = coincide; «dudoso» / «no» = que la persona mire bien antes de usarla)
+    puntos, veredicto = parecido(r["nombre"], request.args.get("nombre", ""), r.get("marca", ""))
+    respuesta.headers["X-Parecido"] = veredicto
+    respuesta.headers["X-Puntos"] = str(puntos)
+    respuesta.headers["X-Marca"] = quote((r.get("marca") or "")[:80])
     return respuesta
 
 
@@ -861,3 +869,9 @@ def cambiar_unidad(prod_id):
     return render_template("productos/cambiar_unidad.html", producto=producto, unidad_actual=unidad_actual,
                            existencias=existencias, unidades=_unidades(),
                            presentaciones=pres.filas_para_formulario(prod_id))
+
+
+# ============================================================
+# Partes de Productos que viven en otro archivo (para que este no crezca tanto)
+# ============================================================
+from . import productos_fotos  # noqa: E402,F401   (1.1.27: buscar fotos en lote)

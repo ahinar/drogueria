@@ -104,7 +104,7 @@ class TestCanales(BaseAvisos):
         con.commit()
         con.close()
         zona = self.uno("SELECT id FROM zonas_temperatura WHERE nombre = 'Ambiente'")["id"]
-        self.post(self.c, f"/temperaturas/api/registrar/{zona}", {"temperatura": "33", "accion_correctiva": "Ventilador"})
+        self.post(self.c, f"/temperaturas/api/registrar/{zona}", {"temperatura": "33", "humedad": "50", "accion_correctiva": "Ventilador"})
         self.assertEqual(len(self.whatsapp), 1)
         self.assertIn("Ambiente", self.whatsapp[0])
 

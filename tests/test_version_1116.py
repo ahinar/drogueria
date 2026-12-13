@@ -118,6 +118,7 @@ class TestTelegramTemperatura(BaseTelegram):
         self.zona = self.uno("SELECT id FROM zonas_temperatura WHERE nombre = 'Ambiente'")["id"]
 
     def registrar(self, **datos):
+        datos.setdefault("humedad", "50")       # 1.1.27: la humedad es obligatoria si la zona la controla
         return self.post(self.c, f"/temperaturas/api/registrar/{self.zona}", datos).get_json()
 
     def test_fuera_de_rango_avisa(self):

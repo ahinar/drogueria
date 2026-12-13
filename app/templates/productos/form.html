@@ -29,6 +29,10 @@
     <button type="button" class="tab" data-tab="inventario"><span class="ico-emoji">🗃️</span> Inventario y alertas</button>
     <button type="button" class="tab" data-tab="clasificacion"><span class="ico-emoji">🏷️</span> Categorías y usos</button>
     <button type="button" class="tab" data-tab="notas"><span class="ico-emoji">📝</span> Notas</button>
+    {% if producto %}
+    {# 1.1.27: precios de la competencia (app/competencia.py, static/js/competencia.js) #}
+    <button type="button" class="tab" data-tab="competencia"><span class="ico-emoji">💲</span> Competencia</button>
+    {% endif %}
   </nav>
 
   <!-- ============ GENERAL ============ -->
@@ -91,7 +95,22 @@
                 data-url="{{ url_for('productos.api_foto_codigo') }}" title="Busca una foto en internet con el código de barras">
           <span class="ico-emoji">🔎</span> Buscar foto
         </button>
+        {# 1.1.27: buscar fotos bonitas (de tiendas y fabricantes) en Google Imágenes. Se copia
+           la imagen (clic derecho → Copiar imagen) y aquí se pega con Ctrl + V. #}
+        <button type="button" id="btn-foto-google" class="boton-chico secundario" style="margin-top:.4rem;width:100%"
+                title="Abre Google Imágenes con el nombre del producto (fotos grandes)">
+          <span class="ico-emoji">🌐</span> Buscar en Google Imágenes
+        </button>
+        <small class="suave foto-pegar-ayuda">Copie una imagen (clic derecho → <b>Copiar imagen</b>) y péguela aquí con <b>Ctrl + V</b>, o arrástrela al cuadro.</small>
         <small class="suave" id="foto-codigo-aviso" hidden></small>
+        {# 1.1.27: la foto encontrada sale como SUGERENCIA; se usa solo si la persona dice que sí #}
+        <div class="foto-sugerida" id="foto-sugerida" hidden>
+          <img id="foto-sugerida-img" alt="Foto sugerida">
+          <div class="foto-sugerida-botones">
+            <button type="button" class="boton-chico" id="foto-sugerida-usar">✔ Usar esta foto</button>
+            <button type="button" class="boton-chico secundario" id="foto-sugerida-no">✖ No</button>
+          </div>
+        </div>
         {% if producto and producto['imagen'] %}
         <button type="button" id="btn-eliminar-imagen" class="boton-chico peligro" style="margin-top:.4rem;width:100%">
           <span class="ico-emoji">🗑️</span> Eliminar
@@ -464,6 +483,35 @@
     </label>
   </section>
 
+  {% if producto %}
+  {# ===== 1.1.27: PRECIOS DE LA COMPETENCIA =====
+     Los campos de aquí NO tienen «name»: no se mandan con el botón Guardar del producto
+     (y el aviso de «cambios sin guardar» no los cuenta). Se guardan solos, con su propio
+     botón «Anotar», sin recargar la página (static/js/competencia.js). #}
+  <section class="tab-panel" data-panel="competencia" id="panel-competencia"
+           data-url="{{ url_for('productos.competencia_ver', prod_id=producto['id']) }}"
+           data-url-borrar="{{ url_for('productos.competencia_borrar', precio_id=0) }}"
+           data-puede="{{ '1' if g.user['rol'] in ('administrador', 'director_tecnico') else '' }}">
+    <p class="suave">Anote a cuánto vio este producto en otro lado (Locatel, Farmatodo, la droguería de la esquina…).
+      El precio es el de <b id="comp-pres">lo que el POS vende normalmente</b>. El programa lo compara con el suyo
+      y lo muestra en <b>Reportes → Precios vs competencia</b>.</p>
+    <div class="comp-resumen" id="comp-resumen"></div>
+    <div class="comp-form">
+      <label>Precio ($) <input type="text" inputmode="numeric" id="comp-precio" placeholder="22600" autocomplete="off"></label>
+      <label>Dónde lo vio <input type="text" id="comp-lugar" list="comp-lugares" placeholder="Locatel" maxlength="80" autocomplete="off"></label>
+      <label>Cuándo <input type="date" id="comp-fecha"></label>
+      <button type="button" class="boton" id="comp-anotar"><span class="ico-emoji">➕</span> Anotar</button>
+    </div>
+    <datalist id="comp-lugares"></datalist>
+    <small class="suave" id="comp-aviso"></small>
+    <div class="comp-buscar" id="comp-buscar"><span class="suave">🔍 Buscar en internet:</span></div>
+    <table class="tabla comp-tabla" id="comp-tabla">
+      <thead><tr><th>Dónde</th><th>Cuándo</th><th class="num">Precio</th><th class="num">Diferencia</th><th class="num">Ganaría a su precio</th><th></th></tr></thead>
+      <tbody></tbody>
+    </table>
+  </section>
+  {% endif %}
+
   <div class="acciones acciones-form">
     <button type="submit"><span class="ico-emoji">💾</span> Guardar</button>
     {% if vecinos and vecinos.siguiente %}
@@ -547,4 +595,5 @@
 
 {# Versión 1.1.15: el JavaScript de esta pantalla está en static/js/producto_form.js #}
 <script src="{{ url_for('static', filename='js/producto_form.js') }}"></script>
+<script src="{{ url_for('static', filename='js/competencia.js') }}"></script>
 {% endblock %}

@@ -353,11 +353,18 @@ def _guardar_lectura(zona, formulario):
 
     humedad = None
     if zona["controla_humedad"]:
+        # Versión 1.1.27: en las zonas que controlan humedad, la humedad es OBLIGATORIA
+        # (antes dejaba guardar solo la temperatura y la planilla quedaba incompleta).
+        h = (formulario.get("humedad") or "").strip().replace(",", ".")
+        if not h:
+            return False, "Falta la humedad: en esta zona hay que anotar la temperatura y la humedad.", None
         try:
-            h = (formulario.get("humedad") or "").strip().replace(",", ".")
-            humedad = float(h) if h else None
+            humedad = float(h)
         except ValueError:
-            return False, "Humedad inválida.", None
+            return False, "Humedad inválida: escriba solo el número (ej: 55).", None
+        # La humedad relativa es un porcentaje: no puede ser menor que 0 ni mayor que 100
+        if not 0 <= humedad <= 100:
+            return False, "La humedad debe estar entre 0 y 100 %.", None
 
     en_rango = _en_rango(zona, temp, humedad)
     accion = (formulario.get("accion_correctiva") or "").strip() or None

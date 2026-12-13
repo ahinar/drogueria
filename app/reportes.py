@@ -14,7 +14,7 @@ from reportlab.platypus import (Image, Paragraph, SimpleDocTemplate, Spacer,
 from .auth import login_required, roles_required
 from .configuracion import obtener_config
 from .db import get_db
-from .pdf_utils import encabezado_pdf, pie_de_pagina
+from .pdf_utils import encabezado_pdf, construir_pdf
 from .temperaturas import _turno_de_hora, turno_de_hh
 from . import utilidades
 
@@ -193,7 +193,7 @@ def temperaturas_pdf():
         elementos.append(Spacer(1, 10))
         elementos.append(Paragraph(f"<i>{pie}</i>", estilo_sub))
 
-    doc.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
 
     nombre_archivo = f"temperaturas_{datetime.now().strftime('%Y%m%d_%H%M')}.pdf"
@@ -220,6 +220,32 @@ def _dias_del_mes(mes, anio):
 @login_required
 def temperaturas_mensual_form():
     return render_template("reportes/temperaturas_mensual.html", zonas=_zonas())
+
+
+def promedios_del_mes(por_dia, turnos):
+    """Versión 1.1.27: promedio del mes de temperatura y humedad, por turno (mañana y tarde).
+
+    por_dia: {(día, "am"/"pm"): registro} — solo los días en que SÍ se anotó algo.
+    turnos:  ["am", "pm"]
+
+    Lo que no se llenó NO es un dato: los días que no se abrió (o no se anotó) no
+    están en por_dia, así que no se suman como 0. Igual con la humedad: si una
+    lectura vieja quedó sin humedad, cuenta para la temperatura pero no para la humedad.
+
+    Devuelve {"am": {"temp": 21.4 o None, "hum": 55.0 o None, "n_temp": 24, "n_hum": 22}, ...}
+    """
+    resultado = {}
+    for t in turnos:
+        lecturas = [r for (dia, turno), r in por_dia.items() if turno == t]
+        temps = [r["temperatura"] for r in lecturas if r["temperatura"] is not None]
+        hums = [r["humedad"] for r in lecturas if r["humedad"] is not None]
+        resultado[t] = {
+            "temp": sum(temps) / len(temps) if temps else None,   # None = no hay datos (no es 0)
+            "hum": sum(hums) / len(hums) if hums else None,
+            "n_temp": len(temps),
+            "n_hum": len(hums),
+        }
+    return resultado
 
 
 @bp.route("/temperaturas/mensual/pdf")
@@ -391,6 +417,21 @@ def temperaturas_mensual_pdf():
             ]
         data.append(fila)
 
+    # ===== Fila final: promedio del mes (versión 1.1.27) =====
+    # Solo con los días que se anotaron: un día sin dato no cuenta como 0.
+    prom = promedios_del_mes(por_dia, [t for t, h in turnos_config])
+    fila_prom = [Paragraph("<font size='7.5'><b>Prom.</b></font>", estilo_centrado)]   # letra chica: cabe en 1 cm
+    for t, h in turnos_config:
+        p = prom[t]
+        fila_prom += [
+            # En la columna «Hora» va con cuántos días se sacó el promedio
+            Paragraph(f"{p['n_temp']} día{'s' if p['n_temp'] != 1 else ''}", estilo_centrado),
+            Paragraph(f"<b>{p['temp']:.1f}</b>" if p["temp"] is not None else "—", estilo_centrado),
+            Paragraph(f"<b>{p['hum']:.0f}</b>" if p["hum"] is not None else "—", estilo_centrado),
+            Paragraph("", estilo_centrado),
+        ]
+    data.append(fila_prom)
+
     n_turnos = len(turnos_config)
     ancho_util = 19.5 * cm
     ancho_dia = 1.0 * cm
@@ -414,6 +455,9 @@ def temperaturas_mensual_pdf():
         ("LEFTPADDING", (0, 0), (-1, -1), 2),
         ("RIGHTPADDING", (0, 0), (-1, -1), 2),
         ("BACKGROUND", (5, 2), (8, -1), colors.HexColor("#f4f7f9")),
+        # 1.1.27: la última fila (promedio del mes) resaltada, con una raya arriba
+        ("BACKGROUND", (0, -1), (-1, -1), colors.HexColor("#e6f2ef")),
+        ("LINEABOVE", (0, -1), (-1, -1), 1.2, colors.HexColor("#0F766E")),
     ]
     tabla.setStyle(TableStyle(estilos_tabla))
     elementos.append(tabla)
@@ -584,7 +628,7 @@ def utilidades_pdf():
         elementos.append(Spacer(1, 10))
         elementos.append(Paragraph(f"<i>{pie}</i>", sub))
 
-    doc.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     nombre = f"estado_resultados_{per['actual']['desde'].isoformat()}_{per['actual']['hasta'].isoformat()}.pdf"
     return send_file(buffer, mimetype="application/pdf", as_attachment=True, download_name=nombre)
@@ -768,7 +812,9 @@ def vencimientos_pdf():
     estilos = getSampleStyleSheet()
     sub = ParagraphStyle("Sub", parent=estilos["Normal"], fontSize=9, textColor=colors.HexColor("#555555"))
     celda = ParagraphStyle("Celda", parent=estilos["Normal"], fontSize=8)
-    titulo_grupo = ParagraphStyle("Grupo", parent=estilos["Normal"], fontSize=10, spaceBefore=8, spaceAfter=4)
+    # 1.1.27: el título del grupo («VERDE — vencen en más de 90 días») va DENTRO de la tabla, como
+    # primera fila: así nunca queda solo al final de una hoja y se repite arriba en cada hoja nueva.
+    titulo_grupo = ParagraphStyle("Grupo", parent=estilos["Normal"], fontSize=10, leading=13)
 
     elementos = list(encabezado_pdf(config, "SEMÁFORO DE VENCIMIENTOS"))
     elementos.append(Paragraph(
@@ -781,8 +827,9 @@ def vencimientos_pdf():
         filas = grupos[clave]
         if not filas:
             continue
-        elementos.append(Paragraph(f"<b>{titulo}</b> ({len(filas)})", titulo_grupo))
-        data = [[Paragraph(f"<b>{h}</b>", celda) for h in
+        elementos.append(Spacer(1, 8))
+        data = [[Paragraph(f"<b>{titulo}</b> ({len(filas)})", titulo_grupo)] + [""] * 7,
+                [Paragraph(f"<b>{h}</b>", celda) for h in
                  ("Código", "Producto", "Laboratorio", "Lote", "Vence", "Días", "Cant.", "Estado")]]
         for f in filas:
             vence = f["vencimiento"] or "—"
@@ -793,10 +840,13 @@ def vencimientos_pdf():
                 vence, "—" if f["dias"] is None else f["dias"],
                 f"{f['cantidad_disponible']:g}", f["estado"])])
         tabla = Table(data, colWidths=[1.6 * cm, 4.8 * cm, 2.8 * cm, 2.0 * cm, 2.4 * cm, 1.1 * cm, 1.2 * cm, 2.0 * cm],
-                      repeatRows=1)
+                      repeatRows=2)          # el título del grupo y los de las columnas, en cada hoja
         tabla.setStyle(TableStyle([
-            ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor(color)),
-            ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#b8c4cd")),
+            ("SPAN", (0, 0), (-1, 0)),                        # el título ocupa todo el ancho
+            ("LINEBELOW", (0, 0), (-1, 0), 1, colors.HexColor(color)),
+            ("BACKGROUND", (0, 1), (-1, 1), colors.HexColor(color)),
+            ("GRID", (0, 1), (-1, -1), 0.3, colors.HexColor("#b8c4cd")),
+            ("LEFTPADDING", (0, 0), (-1, 0), 0),
             ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
             ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2),
         ]))
@@ -816,7 +866,7 @@ def vencimientos_pdf():
         elementos.append(Spacer(1, 10))
         elementos.append(Paragraph(f"<i>{pie}</i>", sub))
 
-    doc.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     return send_file(buffer, mimetype="application/pdf", as_attachment=True,
                      download_name=f"vencimientos_{datetime.now().strftime('%Y%m%d')}.pdf")
@@ -902,3 +952,7 @@ def excel():
     return send_file(buffer, as_attachment=True,
                      download_name=f"{titulo}_{datetime.now().strftime('%Y%m%d')}.xlsx",
                      mimetype="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+
+
+# Versión 1.1.27: precios de la competencia (la ficha y el reporte «Precios vs competencia»)
+from . import competencia  # noqa: E402,F401

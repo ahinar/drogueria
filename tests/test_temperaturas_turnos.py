@@ -165,6 +165,7 @@ class TestRegistrarDesdeLaAlarma(BaseTemp):
     página (antes se perdía la recepción que se estaba llenando)."""
 
     def registrar(self, **datos):
+        datos.setdefault("humedad", "50")       # 1.1.27: la humedad es obligatoria en «Ambiente»
         return self.post(self.c, f"/temperaturas/api/registrar/{self.zona_id}", datos).get_json()
 
     def test_pendientes_traen_el_rango(self):
@@ -189,6 +190,6 @@ class TestRegistrarDesdeLaAlarma(BaseTemp):
         self.assertFalse(j["en_rango"])
 
     def test_la_pagina_de_siempre_sigue_funcionando(self):
-        r = self.post(self.c, f"/temperaturas/registrar/{self.zona_id}", {"temperatura": "22"})
+        r = self.post(self.c, f"/temperaturas/registrar/{self.zona_id}", {"temperatura": "22", "humedad": "50"})
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.uno("SELECT COUNT(*) AS n FROM temperatura_registros")["n"], 1)

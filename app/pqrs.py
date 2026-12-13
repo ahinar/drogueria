@@ -250,7 +250,7 @@ def pdf(pqrs_id):
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
 
     from .configuracion import obtener_config
-    from .pdf_utils import encabezado_pdf, estilo_tabla, estilos_pdf, pie_de_pagina
+    from .pdf_utils import encabezado_pdf, estilo_tabla, estilos_pdf, construir_pdf
 
     d = _con_estado(_obtener(pqrs_id))
     f = lambda iso: f"{iso[8:10]}/{iso[5:7]}/{iso[0:4]}" if iso else "—"
@@ -279,6 +279,6 @@ def pdf(pqrs_id):
     el.append(Spacer(1, 30))
     el.append(Paragraph(f"_______________________________________<br/><b>{d['responde_nombre'] or ''}</b><br/>"
                         "Responsable de la respuesta", sub))
-    doc.build(el, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc, el)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     return send_file(buffer, mimetype="application/pdf", as_attachment=True, download_name=f"{d['numero']}.pdf")

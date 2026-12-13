@@ -566,7 +566,7 @@ def listado_pdf():
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer, Table
 
     from .configuracion import obtener_config
-    from .pdf_utils import encabezado_pdf, estilo_tabla, estilos_pdf, pie_de_pagina
+    from .pdf_utils import encabezado_pdf, estilo_tabla, estilos_pdf, construir_pdf
 
     config = obtener_config()
     docs = sorted((_con_estado(f) for f in get_db().execute(
@@ -607,7 +607,7 @@ def listado_pdf():
             f"_______________________________________<br/><b>{regente}</b><br/>"
             f"Director Técnico — Tarjeta profesional {config.get('regente_tarjeta') or '—'}", sub))
 
-    doc_pdf.build(elementos, onFirstPage=pie_de_pagina, onLaterPages=pie_de_pagina)
+    construir_pdf(doc_pdf, elementos)  # 1.1.27: membrete en todas las hojas
     buffer.seek(0)
     return send_file(buffer, mimetype="application/pdf", as_attachment=True,
                      download_name=f"listado_maestro_{datetime.now().strftime('%Y%m%d')}.pdf")

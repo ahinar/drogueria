@@ -128,7 +128,9 @@
           valor: valores.temperatura },
       ];
       if (p.controla_humedad) {
-        campos.push({ nombre: 'humedad', etiqueta: 'Humedad relativa (%)', tipo: 'numero', valor: valores.humedad });
+        // 1.1.27: la humedad es obligatoria en las zonas que la controlan
+        campos.push({ nombre: 'humedad', etiqueta: 'Humedad relativa (%)', tipo: 'numero', obligatorio: true,
+                      valor: valores.humedad });
       }
       campos.push({ nombre: 'observaciones', etiqueta: 'Observaciones', tipo: 'area', valor: valores.observaciones });
       campos.push({ nombre: 'accion_correctiva', etiqueta: 'Acción correctiva', tipo: 'area',

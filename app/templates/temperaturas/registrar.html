@@ -20,7 +20,8 @@
     <legend>Lectura</legend>
     <label>Temperatura (°C) * <input type="number" step="0.1" name="temperatura" required autofocus></label>
     {% if zona['controla_humedad'] %}
-      <label>Humedad relativa (%) <input type="number" step="0.1" name="humedad"></label>
+      {# 1.1.27: la humedad es obligatoria en las zonas que la controlan #}
+      <label>Humedad relativa (%) * <input type="number" step="0.1" min="0" max="100" name="humedad" required></label>
     {% endif %}
     <label>Observaciones <textarea name="observaciones" rows="2"></textarea></label>
   </fieldset>

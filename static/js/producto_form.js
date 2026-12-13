@@ -377,17 +377,90 @@
     });
 
     // ===== Flechas ‹ ›: avisar si hay cambios sin guardar =====
+    // Versión 1.1.27 (lo encontró Fernando: decía «cambios sin guardar» sin haber tocado nada).
+    // ANTES: cualquier movimiento en el formulario (el autocompletar del navegador, la calculadora
+    //        de margen, un campo de fecha que se acomoda solo...) marcaba «hay cambios».
+    // AHORA: al abrir la ficha se toma una «foto» de lo que tiene cada campo. Al darle ‹ o ›
+    //        se compara con lo que tiene en ese momento: solo avisa si DE VERDAD algo quedó
+    //        distinto, y dice QUÉ cambió (así se sabe si fue sin querer).
     const formFicha = document.querySelector('form.form-tabs');
-    let hayCambios = false;
-    formFicha.addEventListener('input', function () { hayCambios = true; });
-    formFicha.addEventListener('change', function (e) { if (e.isTrusted) hayCambios = true; });
-    formFicha.addEventListener('submit', function () { hayCambios = false; });
+    let enviando = false;                       // al darle Guardar no hay que preguntar nada
+    formFicha.addEventListener('submit', function () { enviando = true; });
+
+    // Nombre «para personas» de un campo: el texto de su etiqueta <label>
+    function nombreDeCampo(el) {
+      if (el.name === 'imagen' || el.name === '_imagen_accion') return 'Foto del producto';
+      const label = el.closest('label') || (el.id && document.querySelector('label[for="' + el.id + '"]'));
+      let texto = label ? label.textContent : '';
+      texto = texto.replace(/\s+/g, ' ').replace(/\*/g, '').trim();
+      // Si la etiqueta trae más texto (ayudas, opciones), basta con el comienzo
+      if (texto.length > 40) texto = texto.slice(0, 40) + '…';
+      return texto || el.name;
+    }
+    // Lo que tiene un campo, como texto (casillas: «sí»/«no»; listas: el texto de la opción)
+    function valorDe(el) {
+      if (el.type === 'checkbox' || el.type === 'radio') return el.checked ? 'sí' : 'no';
+      if (el.type === 'file') return el.files && el.files.length ? el.files[0].name : '';
+      if (el.tagName === 'SELECT') {
+        return Array.from(el.selectedOptions).map(function (o) { return o.textContent.trim(); }).join(', ');
+      }
+      return (el.value || '').trim();
+    }
+    // La «foto» del formulario: {clave del campo: {nombre, valor}}
+    // Solo los campos que SE GUARDAN (los que tienen name). La calculadora de margen y los
+    // buscadores no tienen name, así que no cuentan. El _csrf tampoco.
+    function fotoDelFormulario() {
+      const foto = {};
+      Array.from(formFicha.elements).forEach(function (el, i) {
+        if (!el.name || el.name === '_csrf' || el.disabled) return;
+        if (el.type === 'submit' || el.type === 'button') return;
+        // Casillas y opciones: se distinguen por nombre + valor (puede haber varias con el mismo nombre)
+        const clave = el.name + '|' + ((el.type === 'checkbox' || el.type === 'radio') ? el.value : i);
+        foto[clave] = { nombre: nombreDeCampo(el), valor: valorDe(el), oculto: el.type === 'hidden' };
+      });
+      return foto;
+    }
+    // Lista de lo que cambió, para mostrarla: «Stock mínimo: 5 → 6»
+    function queCambio() {
+      const ahora = fotoDelFormulario();
+      const cambios = [];
+      Object.keys(ahora).forEach(function (clave) {
+        const antes = fotoInicial[clave];
+        if (!antes) {                                         // campo nuevo (ej: presentación agregada)
+          if (ahora[clave].valor && !ahora[clave].oculto) cambios.push(ahora[clave].nombre + ' (nuevo)');
+          return;
+        }
+        if (antes.valor === ahora[clave].valor) return;       // igual que al abrir: no cuenta
+        if (ahora[clave].oculto) { cambios.push(ahora[clave].nombre); return; }
+        cambios.push(ahora[clave].nombre + ': ' + (antes.valor || 'vacío') + ' → ' + (ahora[clave].valor || 'vacío'));
+      });
+      Object.keys(fotoInicial).forEach(function (clave) {    // campo que se quitó
+        if (!ahora[clave] && !fotoInicial[clave].oculto) cambios.push(fotoInicial[clave].nombre + ' (quitado)');
+      });
+      // (un mismo campo puede salir dos veces, ej. «Foto del producto»: se deja una sola)
+      return cambios.filter(function (c, i, lista) { return c && lista.indexOf(c) === i; });
+    }
+    // La foto inicial se toma cuando la página terminó de acomodarse (otros programas de la
+    // página llenan campos al cargar: fechas, «cuántas trae»...). Hasta entonces, vacía.
+    let fotoInicial = {};
+    function tomarFotoInicial() { fotoInicial = fotoDelFormulario(); }
+    if (document.readyState === 'complete') setTimeout(tomarFotoInicial, 0);
+    else window.addEventListener('load', function () { setTimeout(tomarFotoInicial, 0); });
+
     async function irA(enlace) {
       if (!enlace) return;
-      if (hayCambios && !(await window.confirmar('Tienes cambios sin guardar en este producto. ¿Salir sin guardar?'))) return;
-      hayCambios = false;
+      const cambios = enviando ? [] : queCambio();
+      if (cambios.length) {
+        const lista = cambios.slice(0, 5).join(' · ') + (cambios.length > 5 ? ' · y ' + (cambios.length - 5) + ' más' : '');
+        const salir = await window.confirmar(
+          'Este producto tiene cambios sin guardar: ' + lista + '. ¿Salir sin guardar?',
+          { titulo: 'Cambios sin guardar', textoAceptar: 'Salir sin guardar', textoCancelar: 'Quedarme' });
+        if (!salir) return;
+      }
       window.location = enlace.href;
     }
+    // Para las pruebas automáticas: deja ver qué cambió sin abrir la ventana
+    window.__cambiosFicha = queCambio;
     document.querySelectorAll('.ficha-flechas a.flecha').forEach(function (a) {
       a.addEventListener('click', function (e) { e.preventDefault(); irA(a); });
     });
@@ -433,38 +506,138 @@
     // y se dispara 'change' para que se vea la vista previa de arriba. Se guarda con Guardar.
     const btnFotoCodigo = document.getElementById('btn-foto-codigo');
     const avisoFoto = document.getElementById('foto-codigo-aviso');
+    // clase: '' normal, 'si' (verde: coincide), 'dudoso' (amarillo: mire bien)
+    function avisar(texto, clase) {
+      avisoFoto.textContent = texto;
+      avisoFoto.className = 'suave' + (clase ? ' foto-aviso-' + clase : '');
+      avisoFoto.hidden = false;
+    }
+    // Mete una imagen (Blob o File) en el campo «Cambiar imagen», como si la hubieran
+    // escogido a mano. Se ve la vista previa y se guarda con el botón Guardar de siempre.
+    function ponerImagen(blob, nombreArchivo) {
+      const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg').replace('svg+xml', 'svg');
+      const archivo = new File([blob], nombreArchivo + '.' + ext, { type: blob.type || 'image/jpeg' });
+      const dt = new DataTransfer();
+      dt.items.add(archivo);
+      inputImagen.files = dt.files;
+      inputImagen.dispatchEvent(new Event('change'));
+    }
+    const nombreProducto = function () {
+      const n = document.querySelector('input[name="nombre"]');
+      return n ? n.value.trim() : '';
+    };
+
+    // ----- 1.1.27: la foto encontrada sale como SUGERENCIA -----
+    // Son fotos que sube la gente con el celular: a veces no sirven o son de otro producto.
+    // Por eso no se pone sola: se muestra abajo y la persona dice «Usar esta foto» o «No».
+    const cajaSugerida = document.getElementById('foto-sugerida');
+    const imgSugerida = document.getElementById('foto-sugerida-img');
+    let blobSugerido = null;
+    if (cajaSugerida) {
+      document.getElementById('foto-sugerida-usar').addEventListener('click', function () {
+        if (blobSugerido) ponerImagen(blobSugerido, 'foto_codigo');
+        cajaSugerida.hidden = true;
+        avisar('Listo: la foto queda al darle Guardar.', 'si');
+      });
+      document.getElementById('foto-sugerida-no').addEventListener('click', function () {
+        cajaSugerida.hidden = true;
+        blobSugerido = null;
+        avisar('No se usó. Puede buscar una mejor en Google Imágenes.');
+      });
+    }
+
     if (btnFotoCodigo && inputImagen) {
       btnFotoCodigo.addEventListener('click', async function () {
         const campo = document.querySelector('input[name="codigo_barras"]');
         const codigo = (campo ? campo.value : '').trim();
-        function avisar(texto) { avisoFoto.textContent = texto; avisoFoto.hidden = false; }
         if (!codigo) { avisar('Primero escriba o escanee el código de barras.'); if (campo) campo.focus(); return; }
         btnFotoCodigo.disabled = true;
-        avisar('Buscando en internet…');
+        if (cajaSugerida) cajaSugerida.hidden = true;
+        avisar('Buscando en internet… (puede tardar unos segundos)');
         try {
-          const r = await fetch(btnFotoCodigo.dataset.url + '?codigo=' + encodeURIComponent(codigo));
+          const r = await fetch(btnFotoCodigo.dataset.url + '?codigo=' + encodeURIComponent(codigo) +
+                                '&nombre=' + encodeURIComponent(nombreProducto()));
           if (!r.ok) {                                   // no la encontró: viene el porqué en JSON
             const j = await r.json().catch(function () { return {}; });
             avisar(j.error || 'No se encontró foto.');
             return;
           }
           const blob = await r.blob();
-          const ext = (blob.type.split('/')[1] || 'jpg').replace('jpeg', 'jpg');
-          const archivo = new File([blob], 'foto_' + codigo + '.' + ext, { type: blob.type });
-          const dt = new DataTransfer();
-          dt.items.add(archivo);
-          inputImagen.files = dt.files;
-          inputImagen.dispatchEvent(new Event('change'));
           const fuente = decodeURIComponent(r.headers.get('X-Fuente') || '');
           const nombre = decodeURIComponent(r.headers.get('X-Nombre') || '');
-          avisar('Foto encontrada en ' + fuente + (nombre ? ' («' + nombre + '»)' : '') +
-                 '. Revise que sea el producto y dele Guardar.');
+          const veredicto = r.headers.get('X-Parecido') || 'dudoso';
+          if (!cajaSugerida) {                          // (por si la página es vieja) se pone directo
+            ponerImagen(blob, 'foto_' + codigo);
+            avisar('Foto encontrada en ' + fuente + '. Revise que sea el producto y dele Guardar.');
+            return;
+          }
+          blobSugerido = blob;
+          imgSugerida.src = URL.createObjectURL(blob);
+          cajaSugerida.hidden = false;
+          const dice = nombre ? '«' + nombre + '»' : 'sin nombre';
+          if (veredicto === 'si') {
+            avisar('✅ Encontrada en ' + fuente + ': ' + dice + '. El nombre coincide. ¿La usa?', 'si');
+          } else {
+            avisar('⚠️ Para ese código, ' + fuente + ' dice ' + dice + ', y su producto se llama «' +
+                   nombreProducto() + '». Mire bien antes de usarla.', 'dudoso');
+          }
         } catch (e) {
           avisar('No se pudo buscar: ¿hay internet?');
         } finally {
           btnFotoCodigo.disabled = false;
         }
       });
+    }
+
+    // ----- 1.1.27: «Buscar en Google Imágenes» -----
+    // Abre Google Imágenes en otra pestaña con el nombre del producto, pidiendo fotos grandes
+    // (tbs=isz:l): casi siempre salen las de tiendas y fabricantes, con fondo blanco.
+    const btnGoogle = document.getElementById('btn-foto-google');
+    if (btnGoogle) {
+      btnGoogle.addEventListener('click', function () {
+        const nombre = nombreProducto();
+        if (!nombre) { avisar('Primero escriba el nombre del producto.'); return; }
+        window.open('https://www.google.com/search?tbm=isch&tbs=isz:l&q=' + encodeURIComponent(nombre),
+                    '_blank', 'noopener');
+        avisar('En Google: clic derecho sobre la foto → «Copiar imagen». Vuelva aquí y presione Ctrl + V.');
+      });
+    }
+
+    // ----- 1.1.27: pegar una imagen con Ctrl + V (copiada de Google, WhatsApp Web...) -----
+    // Solo si lo que se pega es una IMAGEN; si es texto (pegar un nombre en un campo), no se toca.
+    if (inputImagen) {
+      document.addEventListener('paste', function (e) {
+        const items = (e.clipboardData && e.clipboardData.items) || [];
+        for (let i = 0; i < items.length; i++) {
+          if (items[i].kind === 'file' && items[i].type.indexOf('image/') === 0) {
+            const blob = items[i].getAsFile();
+            if (!blob) continue;
+            e.preventDefault();
+            ponerImagen(blob, 'pegada');
+            if (cajaSugerida) cajaSugerida.hidden = true;
+            avisar('Imagen pegada. Revise que sea el producto y dele Guardar.', 'si');
+            return;
+          }
+        }
+      });
+      // ----- y arrastrar una imagen (o un archivo) al cuadro de la foto -----
+      const cuadro = document.getElementById('imagen-drop');
+      if (cuadro) {
+        ['dragenter', 'dragover'].forEach(function (t) {
+          cuadro.addEventListener(t, function (e) { e.preventDefault(); cuadro.classList.add('arrastrando'); });
+        });
+        ['dragleave', 'drop'].forEach(function (t) {
+          cuadro.addEventListener(t, function () { cuadro.classList.remove('arrastrando'); });
+        });
+        cuadro.addEventListener('drop', function (e) {
+          const archivos = e.dataTransfer && e.dataTransfer.files;
+          if (archivos && archivos.length && archivos[0].type.indexOf('image/') === 0) {
+            e.preventDefault();
+            ponerImagen(archivos[0], 'arrastrada');
+            avisar('Imagen puesta. Revise que sea el producto y dele Guardar.', 'si');
+          }
+        });
+      }
     }
 
     // Versión 1.1.12: «Eliminar» deja el cuadro vacío y marca que se borre al Guardar
