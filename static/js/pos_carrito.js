@@ -921,6 +921,19 @@
 
   function cerrarPago() { modalPago.classList.add('modal-oculto'); inputBusqueda.focus(); }
 
+  // Versión 1.1.28 (pedido de Fernando): al TERMINAR una venta, la barra de búsqueda queda
+  // limpia y con el cursor adentro, para que lo que se escriba sea la búsqueda nueva
+  // (antes quedaba lo del cliente anterior y había que borrarlo a mano).
+  // Se usa solo después de cobrar; si se cancela el cobro, la búsqueda queda como estaba.
+  function cerrarPagoYEmpezarOtra() {
+    modalPago.classList.add('modal-oculto');
+    inputBusqueda.value = '';              // se borra lo que había escrito
+    actualizarX();                         // se esconde la «X»
+    clearTimeout(temporizador);
+    buscar(false);                         // vuelve a mostrar todos los productos
+    inputBusqueda.focus();                 // y el cursor queda listo en la barra
+  }
+
   function elegirForma(forma) {
     formaPago = forma;
     document.querySelectorAll('.pos-pago-metodo').forEach((b) => {
@@ -1192,7 +1205,7 @@
   btnPago.addEventListener('click', abrirPago);
   $('pago-cancelar').addEventListener('click', cerrarPago);
   $('pago-confirmar').addEventListener('click', confirmarVenta);
-  $('exito-nueva').addEventListener('click', cerrarPago);
+  $('exito-nueva').addEventListener('click', cerrarPagoYEmpezarOtra);
   $('pago-recibido').addEventListener('input', () => {
     // Si escriben el valor a mano, la cuenta de billetes ya no aplica
     billetes = [];
@@ -1313,7 +1326,7 @@
         e.preventDefault();
         e.stopImmediatePropagation();
         if (performance.now() - exitoDesde < 500) return;    // el Enter que registró la venta
-        cerrarPago();                                         // = nueva venta, cursor en el buscador
+        cerrarPagoYEmpezarOtra();                             // = nueva venta: barra limpia y cursor en ella
       }
       return;
     }
