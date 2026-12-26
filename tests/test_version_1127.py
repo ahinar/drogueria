@@ -355,3 +355,15 @@ class TestCompetencia(BaseReportes):
         self.assertIn("comp-anotar", html)
         # Los campos de la pestaña no tienen name: no se mandan con Guardar del producto
         self.assertNotIn('name="comp', html)
+
+
+# =====================================================================
+# VERSIÓN 1.1.28: barra de búsqueda limpia después de vender
+# =====================================================================
+class TestBarraLimpiaDespuesDeVender(BaseReportes):
+    def test_nueva_venta_limpia_la_barra(self):
+        js = (Path(__file__).resolve().parent.parent / "static" / "js" / "pos_carrito.js").read_text(encoding="utf-8")
+        self.assertIn("function cerrarPagoYEmpezarOtra()", js)
+        self.assertIn("$('exito-nueva').addEventListener('click', cerrarPagoYEmpezarOtra)", js)
+        # Cancelar el cobro NO borra la búsqueda
+        self.assertIn("$('pago-cancelar').addEventListener('click', cerrarPago)", js)

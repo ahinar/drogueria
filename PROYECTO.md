@@ -520,6 +520,11 @@ Notas:
 | 1.1.25 | 2026-12-06 | FACTURA ELECTRÓNICA, MEJORAS: «¿Es alguno de estos?» (los productos más parecidos, sin confundir concentraciones); «➕ No existe: crear este producto» con la ficha ya llena desde la descripción (nombre, concentración, forma, laboratorio, caja x N, código de barras, registro, IVA); y el código de barras de la factura se guarda en el producto al emparejarlo |
 | 1.1.26 | 2026-12-07 | FACTURA ELECTRÓNICA: en «Llega en» también «Otra caja…» con cuántas trae (ya escogida con 12 si la descripción dice X12U/X12SOB/Caja x12 y la ficha no tiene esa caja) y la CANTIDAD se puede cambiar en la revisión. Lo escogido queda recordado |
 | 1.1.27 | 2026-12-13 | PRECIOS DE LA COMPETENCIA (pestaña «💲 Competencia» en la ficha, reporte «Precios vs competencia», y en el aviso de costo de la recepción). PDF con MEMBRETE en todas las hojas, márgenes y «Página N de M». Planilla de temperatura con fila de PROMEDIO DEL MES (sin contar días vacíos). HUMEDAD OBLIGATORIA. «Cambios sin guardar» solo si de verdad cambió algo (y dice qué). «Buscar foto» con la causa real del error, compara el nombre y deja la foto como sugerencia; Google Imágenes, pegar con Ctrl + V y FOTOS EN LOTE |
+| 1.1.28 | 2026-12-26 | POS: al terminar una venta (Nueva venta, Enter o Escape) la barra de búsqueda queda LIMPIA, con el cursor adentro y todos los productos a la vista. Si se cancela el cobro, la búsqueda queda como estaba |
+
+### Versión 1.1.28 — barra de búsqueda limpia después de vender (2026-12-26)
+- `pos_carrito.js`: `cerrarPagoYEmpezarOtra()` (botón «Nueva venta» y Enter/Escape en «Venta registrada») borra la
+  búsqueda, esconde la «X», vuelve a buscar sin filtro y deja el cursor en la barra. `cerrarPago()` (cancelar) no la toca.
 
 ### Versión 1.1.27 — competencia, membrete, promedio, humedad, ficha y fotos (2026-12-13)
 - **Precios de la competencia** (`app/competencia.py`, migración 48: `precios_competencia`): se anota precio,
